@@ -506,3 +506,41 @@ function runPokerOSRegressionV622(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV622=runPokerOSRegressionV622;
+
+// v7.0 (2026-12-01): 10만 현장 v2 — 테이블 구성 템플릿·역할 시그니처·실전 복기 드릴·트레일링 스톱.
+function runPokerOSRegressionV70(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  ok('버전 7.0',/^7\.0/.test(String(D.version||'')),D.version);
+  let bad=null;
+  for(let i=0;i<300;i++){const t=D.v70Template();const c=k=>t.filter(x=>x===k).length;
+    if(t.length!==8||c('reg')<2||c('reg')>3||c('call')<2||c('call')>3||c('nit')<1||c('nit')>2||c('lag')>1){bad=t;break}}
+  ok('구성 템플릿: 8석 · 레귤러 2~3 · 콜링 2~3 · 니트 1~2 · 공격형 ≤1',!bad,bad);
+  const nit=D.v70ApplyRole({},'nit'),call=D.v70ApplyRole({},'call'),reg=D.v70ApplyRole({},'reg'),lag=D.v70ApplyRole({},'lag','riverBluffer');
+  ok('니트 할배 = Nit + nitGramps',nit.type==='Nit'&&nit.traits.includes('nitGramps'),nit);
+  ok('콜링 계열 = sticky(미들·바텀 페어 콜다운)',call.traits.includes('sticky')&&['Calling Station','Loose-Passive'].includes(call.type),call);
+  ok('레귤러 = raiseFirst',reg.traits.includes('raiseFirst'),reg);
+  ok('공격형 시그니처 지정',lag.type==='Loose-Aggressive'&&lag.traits.includes('riverBluffer'),lag);
+  const regs=(D.KANGWON_REGULARS&&D.KANGWON_REGULARS['10만'])||[];
+  ok('10만 단골 원형 6명·역할 지정',regs.length>=5&&regs.every(r=>r.role),regs.map(r=>r.name+':'+r.role));
+  ok('선장님형 단골 = 니트+captain',regs.some(r=>r.role==='nit'&&r.sig==='captain'),null);
+  ok('트레일링 스톱 6.5만(10만)',D.STOP_LINES&&D.STOP_LINES['10만']&&D.STOP_LINES['10만'].trail===65000,D.STOP_LINES&&D.STOP_LINES['10만']);
+  const bank=(D.DRILL_BANK&&D.DRILL_BANK.live10)||[];
+  ok('실전 복기 드릴 12문항+',bank.length>=12,bank.length);
+  ok('복기 드릴 정답이 선택지 안',bank.every(d=>Array.isArray(d.o)&&d.o.includes(d.a)),bank.filter(d=>!d.o.includes(d.a)).map(d=>d.s));
+  ok('복기 드릴 중복 없음',new Set(bank.map(d=>d.s)).size===bank.length,null);
+  ok('복기 드릴 해설·근거',bank.every(d=>d.r&&d.w&&d.w.length>20),null);
+  const txt=bank.map(d=>d.s+d.r+d.w).join(' ');
+  for(const k of ['11-29 H21','11-29 H33','11-22 H17','DEC-89','트레일링'])ok('복기 드릴 포함: '+k,txt.includes(k),null);
+  const prof=D.trainingProfile&&D.trainingProfile();
+  ok('trainingProfile에 live10',!!(prof&&prof.drills&&prof.drills.live10),prof?Object.keys(prof.drills):null);
+  const ids=[...new Set(bank.flatMap(d=>(String(d.r).match(/PFX-[A-Z0-9]+/g)||[])))],canon=new Set(((D.POSTFLOP_CANON&&D.POSTFLOP_CANON.rules)||[]).map(r=>r.id));
+  ok('복기 드릴 PFX ID 유효',ids.every(id=>canon.has(id)),ids);
+  if(doc){
+    const sel=doc.getElementById('drillCategory');const opt=sel?[...sel.options].find(o=>o.value==='live10'):null;
+    ok('드릴 카테고리 UI에 10만 실전 복기',!!opt,opt?opt.textContent:null);
+    D.nextDrill('live10');const title=doc.querySelector('#decisionLab .labTitle');
+    ok('실전 복기 드릴 렌더',!!title&&/실전 복기/.test(title.textContent),title?title.textContent:null);
+  }
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV70=runPokerOSRegressionV70;

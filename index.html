@@ -327,7 +327,7 @@ aside.side.stash{display:none!important}
 <body>
 <div class="app">
   <div class="header">
-    <div><h1>강원랜드 리미트 홀덤 실전 트레이너 v6.22 Candidate</h1><div class="sub">2026-12-01 상대 유형별 익스플로잇 드릴 · 2026-11-17 싼 가격 폴드 확인 · 쇼다운 공개 패 기록 · 보드·내 카드 구분 · 팟 금액 표시 · 카드 크게 · 모드·프로필 보완 · 세션 리포트 창 · 칩·팟 연출 · 딜러 · 데스크톱 한 화면 · 사람별 바이인 · 2026-11-16 속도 개선 · 공격·루즈 테이블 훈련 · 사연 있는 포스트플랍 · 10만/30만 필드 분리 · 단골 레귤러 · 현장 시계·스톱 라인 · PC·폰 클라우드 자동 동기화 · <a href="report.html" class="reportLink">플레이 리포트 →</a></div></div>
+    <div><h1>강원랜드 리미트 홀덤 실전 트레이너 v7.0 Candidate</h1><div class="sub">2026-12-01 10만 현장 v2(테이블 구성·상대 시그니처·틸트·칩 흐름·구간) · 실전 복기 드릴 · 트레일링 스톱 · 2026-12-01 상대 유형별 익스플로잇 드릴 · 2026-11-17 싼 가격 폴드 확인 · 쇼다운 공개 패 기록 · 보드·내 카드 구분 · 팟 금액 표시 · 카드 크게 · 모드·프로필 보완 · 세션 리포트 창 · 칩·팟 연출 · 딜러 · 데스크톱 한 화면 · 사람별 바이인 · 2026-11-16 속도 개선 · 공격·루즈 테이블 훈련 · 사연 있는 포스트플랍 · 10만/30만 필드 분리 · 단골 레귤러 · 현장 시계·스톱 라인 · PC·폰 클라우드 자동 동기화 · <a href="report.html" class="reportLink">플레이 리포트 →</a></div></div>
     <div class="tools">
       <div class="field"><label>테이블</label><select id="limit"><option value="100">10만 테이블</option><option value="300">30만 테이블</option></select></div>
       <div class="field"><label>내 좌석</label><select id="heroSeat"></select></div>
@@ -6483,6 +6483,355 @@ render=function(reveal=false){
  }catch(e){console.error('tag bar',e)}
 };
 Object.assign(PokerOSDebug,{v613Play,v613Plan,v613Snd,v613NormTag,v613TagForNewSession});
+// ===== Patch 2026-12-01 v7.0: 10만 현장 v2 — 실전 11월 세션(11-13~11-29) · Player DB · Pool Notes 반영 =====
+// 근거(Notion): Session DB KL-20261113-01·1114·1121·1122·1128·1129(10만), Player DB P-14~P-24·선장님·대구 골프 형님·대천 흰 안경·
+//   마른 아저씨·토/일 5·7번 콜링 계열, Pool Notes(2026-12-01 통화 진술). 모두 현장 관찰·진술이며 핸드 단위 실측 통계는 아님.
+// 1) 테이블 구성: 빡빡한 레귤러 2~3 · 루즈·패시브 콜링 계열 2~3 · 완전 니트 할배 1~2 · 공격형 0~1 · 나머지 무난. 마니악은 드묾(틸트로만 생김).
+// 2) 사람별 시그니처(사연 있는 액션): 니트 리드아웃·블러프 없음 / 콜링 계열 미들·바텀 페어 콜다운·레이즈=강패 /
+//    C벳 ~100%·리버 얇은 밸류 없음 / 턴까지 숨겼다가 리버 레이즈 / 턴 첵-레이즈 트랩 / 턴 드로우 세미블러프 레이즈 /
+//    수딧 갭퍼 림프인·플러시 집착 / 첵 어라운드면 찌르는 TAG / 림프-캡 프리미엄 트랩 / 변칙 LAG 리버 블러프.
+// 3) 테이블 다이나믹: 큰 팟을 잃은 공격형의 틸트, 칩 잃은 사람의 복구 심리(림프·콜↑), 칩 앞선 사람의 루즈화,
+//    조용한/보통/액션 구간 전환(30~60핸드), 히어로 타이트 이미지(내 벳에 마진 폴드↑, 공격형은 체크에 찔러봄).
+// 4) 히어로 약점: 실전 복기 드릴(live10), 리버 위험보드 벳-레이즈 크라잉콜·콜링 계열 상대 블러프 경고, 피크 대비 트레일링 스톱.
+const V70={on:true,bb:()=>S?.cfg?.bb||5000};
+function v70On(){return !!(V70.on&&S&&S.cfg&&S.cfg.label==='10만'&&S.tableProfile==='Kangwon Live')}
+function v70Has(p,t){return !!(p&&Array.isArray(p.traits)&&p.traits.includes(t))}
+const V70_LAG_SIGS=['suitedLimper','cbetAlways','riverBluffer','turnSemiRaise','limpTrap'];
+const V70_REG_SIGS=['cbetAlways','slowRiverRaise','turnTrap','checkedToStab'];
+const V70_ROLE_LABEL={reg:'빡빡한 레귤러',call:'루즈·패시브 콜링',nit:'니트 할배',lag:'공격형',avg:'무난'};
+const V70_SIG_LABEL={raiseFirst:'레이즈 위주 진입',sticky:'미들·바텀 페어 콜다운',nitGramps:'AA·KK만 레이즈·맞으면 리드',captain:'림프 상대 아이솔 넓음',
+ suitedLimper:'수딧 갭퍼 림프인·플러시 집착',cbetAlways:'C벳 ~100%',riverBluffer:'리버 블러프 있음',turnSemiRaise:'턴 드로우 레이즈',limpTrap:'림프-캡 트랩',
+ slowRiverRaise:'턴 숨김→리버 레이즈',turnTrap:'턴 첵-레이즈 트랩',checkedToStab:'첵 어라운드 찌르기'};
+function v70Pick(a){return a[Math.floor(Math.random()*a.length)]}
+function v70ApplyRole(p,role,sig){
+ p.v70role=role;p.traits=[];
+ if(role==='reg'){p.type=Math.random()<.55?'Regular':'Tight-Aggressive';p.loose=.36;p.agg=.6;p.traits.push('raiseFirst');const s=sig||(Math.random()<.5?v70Pick(V70_REG_SIGS):null);if(s)p.traits.push(s)}
+ else if(role==='call'){p.type=Math.random()<.6?'Calling Station':'Loose-Passive';p.loose=.8;p.agg=.2;p.traits.push('sticky');if(sig==='suitedLimper'||(!sig&&Math.random()<.3))p.traits.push('suitedLimper')}
+ else if(role==='nit'){p.type='Nit';p.loose=.17;p.agg=.26;p.traits.push('nitGramps');if(sig==='captain')p.traits.push('captain')}
+ else if(role==='lag'){p.type='Loose-Aggressive';p.loose=.64;p.agg=.74;p.traits.push(sig||v70Pick(V70_LAG_SIGS))}
+ else {p.type=Math.random()<.75?'Loose-Passive':'Regular';p.loose=p.type==='Regular'?.45:.62;p.agg=p.type==='Regular'?.5:.26}
+ return p;
+}
+function v70Template(){
+ const t=[];const add=(r,n)=>{for(let i=0;i<n;i++)t.push(r)};
+ add('reg',randInt(2,3));add('call',randInt(2,3));add('nit',randInt(1,2));if(Math.random()<.45)add('lag',1);
+ while(t.length>8){const i=t.lastIndexOf('lag')>=0?t.lastIndexOf('lag'):t.lastIndexOf('nit')>0&&t.filter(x=>x==='nit').length>1?t.lastIndexOf('nit'):t.lastIndexOf('reg');t.splice(i,1)}
+ while(t.length<8)t.push('avg');return shuffled(t);
+}
+// 10만 단골(실존 인물을 가명으로 옮긴 원형). role·sig로 시그니처를 고정한다.
+KANGWON_REGULARS['10만']=[
+ {name:'변상철',type:'Regular',loose:.36,agg:.58,skill:'Regular',role:'reg',sig:null,note:'대천 흰 안경형: 레이즈 위주·레이즈 맞으면 강패'},
+ {name:'왕지석',type:'Tight-Aggressive',loose:.34,agg:.7,skill:'Strong',role:'reg',sig:'checkedToStab',note:'대구 골프 형님형: 프리미엄 레이즈+림프 병행·첵 어라운드면 찌름'},
+ {name:'곽정훈',type:'Nit',loose:.17,agg:.26,skill:'Average',role:'nit',sig:'captain',note:'선장님형: 오픈 레이즈=AA·KK, 림프 상대 아이솔은 넓음, 맞으면 리드'},
+ {name:'석현수',type:'Calling Station',loose:.8,agg:.2,skill:'Recreational',role:'call',sig:null,note:'토·일 5·7번형: 두 판 중 한 판 림프, 바텀 페어까지 콜다운'},
+ {name:'도경민',type:'Loose-Aggressive',loose:.66,agg:.62,skill:'Average',role:'lag',sig:'suitedLimper',note:'푸근한 할아버지형: 수딧 갭퍼 림프인·메이드면 크게'},
+ {name:'편승환',type:'Loose-Passive',loose:.6,agg:.3,skill:'Average',role:'lag',sig:'turnSemiRaise',note:'마른 아저씨형: 대체로 패시브, 턴 레이즈는 드로우 편중'}
+];
+const v70SeatRegulars=seatKangwonRegulars;
+seatKangwonRegulars=function(players,cfg,profile,hero,trainingMode){
+ const seated=v70SeatRegulars(players,cfg,profile,hero,trainingMode);
+ try{
+  if(!(cfg&&cfg.label==='10만'&&profile==='Kangwon Live'))return seated;
+  const tpl=v70Template();
+  // 단골이 먼저 자리를 차지한 역할은 템플릿에서 뺀다.
+  for(const p of players){if(!p||p.type==='Hero'||!p.regular)continue;const def=KANGWON_REGULARS['10만'].find(r=>r.name===p.name);if(!def)continue;v70ApplyRole(p,def.role,def.sig);p.skill=p.skill||def.skill;const i=tpl.indexOf(def.role);tpl.splice(i>=0?i:tpl.indexOf('avg')>=0?tpl.indexOf('avg'):0,1)}
+  for(const p of players){if(!p||p.type==='Hero'||p.regular)continue;const role=tpl.shift()||'avg';v70ApplyRole(p,role);
+   if(trainingMode!=='exam'){if(role==='call')p.skill='Recreational';else if(role==='nit'&&p.skill==='Strong')p.skill='Average'}}
+ }catch(e){console.error('v70 composition',e)}
+ return seated;
+};
+// 단골이 세션 중 다시 앉을 때도 원형 시그니처를 유지한다.
+const v70SeatRegular=seatRegular;
+seatRegular=function(seat,r,stack){const p=v70SeatRegular(seat,r,stack);try{const def=(KANGWON_REGULARS['10만']||[]).find(x=>x.name===r.name);if(def&&def.role)v70ApplyRole(p,def.role,def.sig)}catch(e){}return p};
+// 자리 교체: 지금 테이블에서 모자란 역할로 채운다(새로 앉은 사람은 언노운이라 관찰 기록은 리셋).
+const v70FieldStyle=fieldStyle;
+fieldStyle=function(p,profile){
+ const r=v70FieldStyle(p,profile);
+ try{
+  if(profile!=='Kangwon Live'||!S||!S.cfg||S.cfg.label!=='10만'||!Array.isArray(S.players)||S.players.length!==9)return r;
+  const others=S.players.filter(x=>x&&x.seat!==p.seat&&x.seat!==S.hero),cnt=k=>others.filter(x=>x.v70role===k).length;
+  const need=[['reg',2],['call',2],['nit',1]].filter(([k,n])=>cnt(k)<n).map(([k])=>k);
+  const role=need.length?v70Pick(need):weightedChoice({avg:.45,call:.2,reg:.15,lag:.12,nit:.08});
+  v70ApplyRole(r,role);
+ }catch(e){}
+ return r;
+};
+
+// ---------- 테이블 다이나믹 상태 ----------
+function v70State(){if(!S)return null;let s=S.v70;if(!s||s.sid!==S.sessionId)s=S.v70={sid:S.sessionId,phase:'normal',phaseUntil:0,phases:[],heroVP:[],peak:0,events:[],alerts:{}};return s}
+function v70HeroTight(){const s=v70State();if(!s||s.heroVP.length<20)return false;const r=s.heroVP.filter(Boolean).length/s.heroVP.length;return r<.2}
+function v70PickPhase(){
+ const s=v70State(),tilted=S.players.some(p=>p.v70tilt>0),lags=S.players.filter(p=>p.v70role==='lag').length;
+ const w={soft:.35,normal:.45,action:.2+(tilted?.2:0)+(lags?.05:0)};const ph=weightedChoice(w);
+ s.phase=ph;s.phaseUntil=S.hand+randInt(30,60);s.phases.push({from:S.hand,phase:ph});if(s.phases.length>40)s.phases.shift();return ph;
+}
+const v70PrevNewHand=newHand;
+newHand=function(){
+ try{
+  if(v70On()&&S.hand>0){
+   const s=v70State(),bb=V70.bb();
+   // 지난 핸드 결과 → 칩 흐름·틸트·복구 심리
+   for(const p of S.players){
+    if(!p||p.seat===S.hero||!Number.isFinite(p.handStartStack))continue;
+    const d=p.stack-p.handStartStack;p.v70net=(p.v70net||0)+d;
+    if(p.v70tilt>0)p.v70tilt--;
+    if(d<=-12*bb){
+     const aggr=p.agg>=.5||p.v70role==='lag';
+     if(aggr&&!v70Has(p,'nitGramps')&&Math.random()<(p.v70role==='reg'?.2:.4)){p.v70tilt=randInt(10,22);s.events.push({hand:S.hand,seat:p.seat,name:p.name,kind:'tilt'});log(`${p.name} 큰 팟을 잃고 표정이 굳었습니다`,'sys')}
+     else if(!aggr&&Math.random()<.3){p.v70chaseUntil=S.hand+randInt(15,30);s.events.push({hand:S.hand,seat:p.seat,name:p.name,kind:'chase'})}
+    }
+    p.v70chase=(p.v70net||0)<=-40*bb||(p.v70chaseUntil||0)>S.hand;
+    p.v70up=(p.v70net||0)>=40*bb;
+   }
+   // 히어로 VPIP(블라인드 제외 자발 참여)
+   const hv=(S.publicActionHistory||[]).some(a=>a.seat===S.hero&&a.street==='preflop'&&['Call','Raise','3-bet','Cap','Re-raise','SB Complete','Complete'].includes(a.semantic));
+   s.heroVP.push(hv);if(s.heroVP.length>40)s.heroVP.shift();
+   if(S.hand>=s.phaseUntil)v70PickPhase();
+  }else if(v70On()&&S.hand===0){v70State();v70PickPhase()}
+ }catch(e){console.error('v70 newHand',e)}
+ return v70PrevNewHand.apply(this,arguments);
+};
+
+// ---------- 프리플랍 ----------
+function v70Gap(code){const RVv=RV;if(!code||code.length<2)return 9;return Math.abs(RVv[code[0]]-RVv[code[1]])}
+const v70PrevPF=aiPreflopAction;
+aiPreflopAction=function(p,tc,sc,k){
+ let r=v70PrevPF(p,tc,sc,k);
+ try{
+  if(!v70On()||!p||p.seat===S.hero)return r;
+  const code=holeCode(p.hole),tier=pfTier(code),facing=preflopFacing(),ps=pos(p.seat),canRaise=S.currentBet<cap()&&p.stack>tc;
+  const suited=code.endsWith('s'),open=facing==='Unopened'||facing==='Limpers',R=Math.random,phase=v70State()?.phase||'normal';
+  const tag=(t,why)=>{p.auditIntent={tag:'v70-'+t,reason:why};};
+  const noMoney=tc<=0;
+  if(v70Has(p,'nitGramps')){
+   const prem=code==='AA'||code==='KK';
+   if(open){
+    if(prem&&canRaise){tag('nit-premium',code);return 'raise'}
+    if(v70Has(p,'captain')&&facing==='Limpers'&&canRaise&&(tier<=2||(tier<=3&&suited))&&R()<.8){tag('captain-iso',code);return 'raise'}
+    if(['QQ','JJ','TT','AKs','AKo','AQs'].includes(code)||(ps==='BB'&&noMoney)){tag('nit-limp',code);return noMoney?'check':'call'}
+    if(tc<=step()&&((code[0]===code[1]&&R()<.45)||(['AQo','KQs','AJs'].includes(code)&&R()<.5))){tag('nit-limp',code);return noMoney?'check':'call'} // 셋마인·무난한 브로드웨이는 가끔 림프
+    return noMoney?'check':'fold';
+   }
+   if(prem){tag('nit-premium',code);return canRaise?'raise':'call'}
+   if(code==='QQ'||code==='JJ')return 'call';
+   if(code.startsWith('AK'))return R()<.3?'call':'fold';
+   if((p.streetBet||0)>0&&tier<=3&&tc<=step())return 'call';
+   return 'fold';
+  }
+  if(p.v70tilt>0){
+   if(open&&tier<=4&&canRaise&&R()<.7){tag('tilt-raise','T'+tier);return 'raise'}
+   if(!open&&tier<=3&&canRaise&&R()<.5){tag('tilt-cap','T'+tier);return 'raise'}
+   if(r==='fold'&&tier<=5)return 'call';
+  }
+  if(v70Has(p,'limpTrap')){
+   if(open&&tier===1&&r==='raise'&&['UTG','UTG+1','UTG+2','MP'].includes(ps)&&R()<.4){p.v70limpTrap=S.hand;tag('limp-trap',code);return noMoney?'check':'call'}
+   if(!open&&p.v70limpTrap===S.hand&&canRaise){tag('limp-cap',code);return 'raise'}
+  }
+  if(v70Has(p,'raiseFirst')&&open){
+   const pi=kangwonPosIdx(ps),maxT=[2,3,4][pi];
+   const pairOrSuited=code[0]===code[1]||suited;
+   if(facing==='Unopened'&&!['SB','BB'].includes(ps)){if(tier<=maxT&&canRaise){tag('raise-first','T'+tier);return 'raise'}if(r==='call'&&(!pairOrSuited||R()<.45))return 'fold'} // 레이즈 위주, 페어·수딧만 가끔 림프
+   if(facing==='Limpers'&&pi>=1&&tier<=3&&canRaise&&r!=='raise'&&R()<.6){tag('reg-iso','T'+tier);return 'raise'}
+   if(facing==='Limpers'&&r==='fold'&&tier<=4&&pairOrSuited&&tc<=step()&&R()<.6){tag('reg-overlimp','T'+tier);return 'call'}
+  }
+  if(v70Has(p,'sticky')){
+   if(r==='raise'&&tier>1&&!(p.v70tilt>0))r='call'; // 콜링 계열의 레이즈는 강한 패
+   if(open&&r!=='raise'&&tc<=step()){
+    const conn=v70Gap(code)<=2;
+    if(r==='fold'&&(tier<=5||(tier===6&&(suited||conn)&&R()<.3))){tag('sticky-limp','T'+tier);return noMoney?'check':'call'}
+   }
+   if(!open&&r==='fold'&&(p.streetBet||0)>0&&tier<=6&&R()<.85)return 'call'; // 림프 후 레이즈 나와도 거의 다 콜
+   if(facing==='Raised'&&r==='fold'&&tier<=5&&R()<.7){tag('sticky-callraise','T'+tier);return 'call'} // 레이즈 맞고도 콜(Pool Notes)
+  }
+  if(v70Has(p,'suitedLimper')){
+   if(r==='raise'&&tier>2&&!(p.v70tilt>0))r='call';
+   if(open&&suited&&v70Gap(code)<=3&&r==='fold'&&tc<=step()){tag('suited-limp',code);return noMoney?'check':'call'}
+  }
+  // 10만은 레이즈가 와도 추가 5천이라 무난한 루즈·블라인드는 잘 따라온다(“레이즈해도 4~5명 콜”, 11-13 관찰).
+  if(facing==='Raised'&&r==='fold'&&!v70Has(p,'nitGramps')&&!v70Has(p,'raiseFirst')){
+   const inBlind=(ps==='BB'||ps==='SB')&&(p.streetBet||0)>0;
+   if((inBlind&&tier<=5&&R()<.65)||(p.v70role==='avg'&&p.type==='Loose-Passive'&&tier<=3&&R()<.45)){tag('field-callraise','T'+tier);return 'call'}
+  }
+  // 칩 흐름: 잃은 사람은 복구 심리로, 딴 사람은 칩 앞서서 더 넓게
+  if(r==='fold'&&tier<=5){
+   if(p.v70chase&&tc<=2*step()&&R()<.35){tag('chase','net '+p.v70net);return 'call'}
+   if(p.v70up&&tc<=step()&&R()<.2){tag('up-loose','net '+p.v70net);return 'call'}
+  }
+  // 구간: 액션(레이즈↑) / 조용(레이즈↓)
+  if(phase==='action'&&r==='call'&&facing!=='Capped'&&tier<=3&&canRaise&&p.agg>=.5&&R()<.3){tag('phase-action','T'+tier);return 'raise'}
+  if(phase==='soft'&&r==='raise'&&tier>1){if(facing==='Raised'&&R()<.5)return 'call';if(open&&tier>=3&&R()<.35)return noMoney?'check':'call'}
+ }catch(e){console.error('v70 pf',e)}
+ return r;
+};
+
+// ---------- 포스트플랍 ----------
+function v70StreetRaises(p){return (S.publicActionHistory||[]).filter(a=>a.street===S.street&&a.seat!==p.seat&&['Raise','Re-raise','Cap','3-bet'].includes(a.semantic)).length}
+function v70HeroBetThisStreet(){const h=(S.publicActionHistory||[]).filter(a=>a.street===S.street&&['Bet','Raise','Re-raise','Cap'].includes(a.semantic));return h.length&&h[h.length-1].seat===S.hero}
+function v70HeroCheckedThisStreet(){return (S.publicActionHistory||[]).some(a=>a.street===S.street&&a.seat===S.hero&&a.semantic==='Check')}
+const v70PrevPost=fieldPostflopAction;
+fieldPostflopAction=function(p,tc,sc,k){
+ const r0=v70PrevPost(p,tc,sc,k);let r=r0;
+ try{
+  if(!v70On()||!p||p.seat===S.hero||S.street==='preflop')return r;
+  const st=S.street,n=live().length,tier=kwMadeTier(p),dr=kwDraws(p),canRaise=S.currentBet<cap()&&p.stack>tc,R=Math.random;
+  const {hits,pp}=kwHoleContrib(p),pairish=pp||hits.length>0,raises=v70StreetRaises(p),price=potOddsPct(tc,S.pot);
+  const initiative=S.prevStreetAggressorSeat===p.seat||(st==='flop'&&S.preflopRaiserSeat===p.seat&&S.prevStreetAggressorSeat==null);
+  const lastToAct=tc===0&&S.acted.size>=n-1,strongish=tier==='strong'||tier==='good';
+  const tag=(t,why)=>{p.auditIntent={tag:'v70-'+t,reason:why,street:st,tier,draw:dr.label};};
+  const bet=(t,why)=>{if(!canRaise)return tc>0?'call':'check';tag(t,why);return 'raise'};
+  const isBluff=/bluff/.test(p.auditIntent?.tag||'')||(['weak','air'].includes(tier)&&dr.outs<8&&r==='raise');
+  if(tc>0&&r==='check')r='call';if(tc<=0&&r==='fold')r='check';
+  // 니트 할배: 맞으면 먼저 치고, 안 맞으면 접고, 블러프 없음
+  if(v70Has(p,'nitGramps')){
+   if(tc<=0){if(strongish&&R()<.95)return bet('nit-lead',tier);return 'check'}
+   if(tier==='strong')return r==='fold'?'call':r;
+   if(tier==='good')return raises>=2&&st!=='flop'?'fold':'call';
+   if(tier==='marginal')return st==='flop'&&price<.2&&R()<.4?'call':'fold';
+   if(dr.outs>=8&&st!=='river'&&dr.outs*.021>=price)return 'call';
+   return 'fold';
+  }
+  // 틸트: 벳·레이즈·콜 모두 넓게
+  if(p.v70tilt>0){
+   if(tc<=0&&canRaise&&R()<.45)return bet('tilt-bet','tilt');
+   if(tc>0&&r==='fold'&&(tier!=='air'||dr.outs>=4)&&R()<.5){tag('tilt-call','tilt');return 'call'}
+   if(tc>0&&r==='call'&&strongish&&canRaise&&R()<.4)return bet('tilt-raise','tilt');
+  }
+  // 콜링 계열: 미들·바텀 페어·드로우로 끝까지, 맞으면 포지션 없어도 리드, 레이즈는 강패, 블러프 없음
+  if(v70Has(p,'sticky')){
+   if(tc>0){
+    if(r==='raise'&&tier!=='strong')r='call';
+    if(r==='fold'&&raises<2){
+     const q=pairish?(st==='flop'?.92:st==='turn'?.82:tier==='weak'?.55:.72):dr.outs>=4?(st==='flop'?.9:st==='turn'?.75:0):(st==='flop'&&R()<.15?1:0);
+     if(R()<q){tag('sticky-call',pairish?'pair':dr.label);return 'call'}
+    }
+    return r;
+   }
+   if(strongish&&R()<.7)return bet('sticky-lead',tier);
+   if(r==='raise'&&isBluff)return 'check';
+   return r;
+  }
+  if(v70Has(p,'suitedLimper')){
+   if(tc>0&&dr.fd&&st!=='river'&&r==='fold'){tag('flush-chase',dr.label);return 'call'}
+   if(['flush','nut_flush','near_nut','straight'].includes(handClass(p))){if(tc<=0&&R()<.95)return bet('made-big','flush/straight');if(tc>0&&canRaise&&R()<.75)return bet('made-raise','flush/straight')}
+  }
+  if(v70Has(p,'cbetAlways')){
+   if(st==='flop'&&tc<=0&&S.preflopRaiserSeat===p.seat&&n<=4&&R()<.93)return bet('cbet100','PFR');
+   if(tc>0&&r==='raise'&&tier!=='strong')r='call'; // 포스트플랍 레이즈는 적음
+   if(st==='river'&&tc<=0&&['marginal','weak','air'].includes(tier))return 'check'; // 리버 얇은 밸류·블러프 안 함
+  }
+  if(v70Has(p,'slowRiverRaise')&&tier==='strong'){
+   if(st==='turn'&&tc>0&&r==='raise'&&R()<.75){tag('slow-turn','hide');return 'call'}
+   if(st==='turn'&&tc<=0&&r==='raise'&&R()<.6){tag('slow-turn','hide');return 'check'}
+   if(st==='river'&&tc>0&&canRaise&&R()<.85)return bet('river-raise','slowplay');
+   if(st==='river'&&tc<=0&&R()<.8)return bet('river-lead','slowplay');
+  }
+  if(v70Has(p,'turnTrap')&&tier==='strong'&&st==='turn'){
+   if(tc<=0&&!lastToAct&&R()<.65){tag('turn-trap','check-raise');return 'check'}
+   if(tc>0&&canRaise&&R()<.85)return bet('turn-xr','check-raise');
+  }
+  if(v70Has(p,'turnSemiRaise')){
+   if(st==='turn'&&tc>0&&dr.outs>=8&&canRaise&&raises===0&&R()<.55)return bet('turn-semi',dr.label);
+   if(st!=='turn'&&r==='raise'&&tier!=='strong'&&tc>0)r='call';
+   if(st==='river'&&tc<=0&&['weak','air'].includes(tier))return 'check';
+  }
+  if(v70Has(p,'riverBluffer')&&tc<=0&&n<=3&&['weak','air'].includes(tier)){
+   if(st==='turn'&&initiative&&R()<.45)return bet('lag-barrel','turn');
+   if(st==='river'&&R()<.3)return bet('lag-river-bluff','missed');
+  }
+  if(v70Has(p,'checkedToStab')&&tc<=0&&lastToAct&&n<=4){
+   if(st!=='river'&&R()<.55)return bet('stab','checked-around');
+   if(st==='river'&&n<=3&&R()<.25)return bet('stab-river','checked-around');
+  }
+  // 히어로 타이트 이미지: 내 벳엔 마진 폴드↑, 공격형은 내 체크에 찔러봄
+  if(v70HeroTight()){
+   if(tc>0&&r==='call'&&tier==='marginal'&&n<=3&&v70HeroBetThisStreet()&&!v70Has(p,'sticky')&&R()<.3){tag('respect-tight','hero-image');return 'fold'}
+   if(tc<=0&&n===2&&p.agg>=.55&&['weak','air'].includes(tier)&&st!=='river'&&v70HeroCheckedThisStreet()&&R()<.3)return bet('image-stab','hero-image');
+  }
+ }catch(e){console.error('v70 post',e)}
+ return r;
+};
+
+// ---------- 히어로: 트레일링 스톱·누수 경고 ----------
+// 11-29 Improvement: 피크 대비 -6~7만 이탈 즉시 아웃 / 새벽 남은 칩이 바이인 10% 미만이면 리바이인 없이 환전.
+STOP_LINES['10만'].trail=65000;
+const v70PrevChecks=v53CheckStops;
+v53CheckStops=function(){
+ v70PrevChecks();
+ try{
+  if(!S||!S.v53||S.cfg.label!=='10만')return;const s=v70State(),n=v53SessionNumbers(),a=S.v53.alerts;
+  s.peak=Math.max(s.peak||0,n.pl);
+  if(s.peak>=100000&&n.pl<=s.peak-STOP_LINES['10만'].trail&&!a.trail){a.trail=true;const m=`피크 ${v53Man(s.peak)} 대비 ${v53Man(n.pl-s.peak)} 이탈(트레일링 스톱 -6.5만). 실전이라면 여기서 아웃합니다(11-29 복기 기준).`;log('현장 규칙 · '+m,'sys');$('hint').textContent='현장 규칙 · '+m}
+ }catch(e){}
+};
+const v70PrevBar=v53RenderLiveBar;
+v53RenderLiveBar=function(){
+ v70PrevBar();
+ try{
+  const el=$('liveBar');if(!el||!S||S.cfg.label!=='10만'||!S.v70)return;const s=S.v70,n=v53SessionNumbers();
+  if((s.peak||0)>0){const off=n.pl-s.peak,warn=s.peak>=100000&&off<=-STOP_LINES['10만'].trail;el.insertAdjacentHTML('beforeend',`<span class="lbItem${warn?' lbFlag':''}">피크 <b>${v53Man(s.peak)}</b> · 피크 대비 ${v53Man(off)}${warn?' · 트레일링 스톱':''}</span>`)}
+ }catch(e){}
+};
+function v70HeroLeaks(){
+ const out=[];try{
+  const hist=S.publicActionHistory||[],hero=S.players[S.hero],won=(S.winnerSeats||[]).includes(S.hero);
+  const riv=hist.filter(a=>a.street==='river');const hi=riv.findIndex(a=>a.seat===S.hero&&a.semantic==='Bet');
+  if(hi>=0){
+   const after=riv.slice(hi+1),raised=after.some(a=>a.seat!==S.hero&&['Raise','Re-raise','Cap'].includes(a.semantic)),called=after.some(a=>a.seat===S.hero&&a.semantic==='Call');
+   const risk=boardRisk(),hc=handClass(hero);
+   if(raised&&called&&!won&&(risk.flushComplete||risk.paired)&&!['nut_flush','full_house','quads','straight_flush'].includes(hc))
+    out.push({key:'river-bet-raise-crycall',msg:'위험 보드(플러시 가능·페어드) 리버에서 벳했다가 레이즈 맞고 콜해서 졌습니다. 11-29 H21(AJo)·H33(78s)과 같은 패턴 — 이 보드의 리버 레이즈는 밸류 헤비라 체크 쇼다운이나 폴드가 기본입니다.'});
+   const callers=after.filter(a=>a.semantic==='Call'&&a.seat!==S.hero).map(a=>S.players[a.seat]);
+   if(['high_card'].includes(hc)&&!won&&callers.some(x=>v70Has(x,'sticky')||(x.v70net||0)<0&&x.loose>=.6))
+    out.push({key:'bluff-vs-station',msg:'콜다운 성향 상대에게 리버 블러프가 콜당했습니다. 11-22 H3(AJs)·11-29 H20(KJo)과 같은 패턴 — 미들·바텀 페어로도 따라오는 계열에겐 블러프 금지, 밸류만.'});
+  }
+ }catch(e){}
+ return out;
+}
+const v70PrevSave=saveCurrentHand;
+saveCurrentHand=function(){
+ const before=!S||S.historySaved;let leaks=[],snap=null;
+ try{if(!before&&v70On()){leaks=v70HeroLeaks();const s=v70State();snap={phase:s.phase,heroTight:v70HeroTight(),peak:s.peak||0,
+  seats:S.players.filter(p=>p.seat!==S.hero).map(p=>({seat:p.seat,name:p.name,role:p.v70role||null,traits:p.traits||[],tilt:p.v70tilt>0,chase:!!p.v70chase,up:!!p.v70up,net:p.v70net||0}))}}}catch(e){}
+ v70PrevSave.apply(this,arguments);
+ if(before||!S||!S.historySaved||!snap)return;
+ try{
+  for(const l of leaks)log('실전 누수 경고 · '+l.msg,'sys');
+  if(leaks.length&&$('hint'))$('hint').textContent='실전 누수 경고 · '+leaks[0].msg;
+  const hist=loadHistory(),last=hist[hist.length-1];if(!last||last.sessionId!==S.sessionId)return;
+  last.tableDynamics=snap;if(leaks.length)last.liveLeaks=leaks.map(l=>l.key);saveHistory(hist);
+ }catch(e){console.error('v70 save',e)}
+};
+// Adaptive: 10만 실전 누수와 맞닿은 버킷 가중(리버 위험보드 레이즈 대응·턴 탑페어 레이즈 직면·완성보드 이탈)
+const v70PrevBW=bucketWeight;
+bucketWeight=function(key,now){const w=v70PrevBW(key,now);try{if(S&&S.cfg&&S.cfg.label==='10만'&&['RIVER_NON_NUT','RIVER_BLUFF_CATCH','RIVER_BLUFF_CATCH_HU','TURN_TPTK_RAISED','TURN_COMPLETION_EXIT'].includes(key))return w*1.3}catch(e){}return w};
+
+// ---------- 실전 복기 드릴 (live10) ----------
+// 10만 다이: 프리·플랍 5,000 / 턴·리버 10,000. 실제 핸드는 Session DB Hand Review 기준, 일부 카드는 기록이 없어 같은 구조로 재구성.
+DRILL_BANK.live10=[
+ {s:'리버 · Hero A♦J♣ 투페어(A·J) · 보드 A♠ 7♠ J♦ 3♠ 9♠(스페이드 4장) · 3way · 내 Bet 10,000 → 상대 Raise 20,000 · 팟 120,000',o:['Fold','Call','Raise'],a:'Fold',r:'Review(실전 복기 · 11-29 H21 AJo −6.5만)',w:'원핸드 플러시 보드의 리버 레이즈는 플러시·셋 위주입니다(Pool Notes: 블러프 거의 없음). 필요 승률 10,000/130,000≈7.7%여도 레이즈 레인지에 투페어가 이기는 조합이 거의 없어 폴드. 근본 원인은 리버 벳 — 이 보드에선 투페어도 체크로 쇼다운을 봅니다.'},
+ {s:'리버 · Hero A♦J♣ 투페어 · 보드 A♠ 7♠ J♦ 3♠ 9♠(스페이드 4장) · 3way · 앞에서 Check · 팟 100,000',o:['Check','Bet'],a:'Check',r:'Review(실전 복기 · 11-29 H21)',w:'스페이드 4장 보드에서 투페어 벳은 더 나쁜 패에게 콜을 받기 어렵고(Ax·Jx도 겁먹음), 플러시에게만 콜·레이즈를 맞습니다. 체크 쇼다운이 손실을 줄입니다.'},
+ {s:'리버 · Hero 8♥7♥ 8하이 플러시 · 보드 T♥ 6♣ 4♥ 2♥ 4♠(보드 페어) · 3way · 내 Bet 10,000 → 상대 Raise 20,000 · 팟 130,000',o:['Fold','Call','Raise'],a:'Fold',r:'Review(실전 복기 · 11-29 H33 78s −14만)',w:'낮은 플러시에 보드까지 페어가 됐습니다. 레이즈 레인지는 더 높은 플러시·풀하우스 위주라 8하이 플러시가 이기는 블러프가 거의 없습니다. 크라잉 콜 대신 폴드, 애초에 리버는 체크-콜 라인이 낫습니다.'},
+ {s:'턴 · Hero K♠J♦ (거트샷 T) · 보드 A♣ 7♦ 3♠ Q♥ · 캡 팟 3way · 플랍 첵-첵 · 라이트 콜다운형(수딧 림프인 LAG)이 남아 있음 · 내 첫 액션',o:['Check','Bet'],a:'Check',r:'Review(실전 복기 · 11-29 H20 KJo −8만 합산)',w:'캡 팟이라 상대 레인지에 Ax·Qx가 두껍고, 이 상대는 세컨드페어(Q8)로도 리버까지 콜했습니다. 4아웃 드로우로 턴·리버 블러프는 폴드 에퀴티가 거의 없습니다 — 체크로 공짜 카드를 봅니다.'},
+ {s:'리버 · Hero K♣Q♦ 탑페어 · 보드 K♥ 8♠ 4♦ 8♣ 2♥ · 2way · 니트·패시브가 턴 쫑(8)에서 내 벳에 Raise, 리버 먼저 Bet 10,000 · 팟 100,000',o:['Fold','Call'],a:'Fold',r:'Review(실전 복기 · 11-29 H19 KQo · P-14)',w:'레이즈를 거의 안 하는 패시브가 페어드 턴에서 레이즈하고 리버까지 밀면 8x 트립스·풀하우스 비중이 압도적입니다. 가격은 9%지만 블러프가 9%도 안 됩니다. Player DB P-14: “턴 레이즈 후 리버까지 밀면 톱페어 콜다운은 접는다.”'},
+ {s:'리버 · Hero A♥J♥ (넛 플러시 드로우 미스 · A하이) · 보드 Q♥ 8♣ 4♥ 3♠ 2♦ · 2way · 공격적 레귤러가 플랍 캡까지 따라오고 턴 콜 후 리버 Check · 팟 100,000',o:['Check','Bet'],a:'Check',r:'Review(실전 복기 · 11-22 H3 AJs)',w:'플랍 캡과 턴 벳을 버틴 레인지는 Qx 이상이 대부분이라 블러프가 안 통합니다. 반대로 이 상대는 드로우로도 레이즈하므로 미스 드로우에겐 A하이가 쇼다운으로 이깁니다. 체크 쇼다운이 블러프보다 낫습니다.'},
+ {s:'리버 · Hero(BB) Q♠5♦ 탑페어 약키커 · 보드 Q♦ 2♣ 3♥ 9♠ 7♣ · 헤즈업 · 신중하고 슬로우플레이를 섞는 상대가 플랍·턴·리버 3배럴 · 팟 80,000',o:['Fold','Call'],a:'Fold',r:'Review(실전 복기 · 11-22 H8 Q5o)',w:'블러프가 드문 신중형의 3배럴은 Q6+·오버페어·셋 위주입니다. Q5가 이기는 조합은 Q4 정도라 리버는 폴드(회장님 복기와 일치). 공격형의 원벳 라인과 구분하세요.'},
+ {s:'플랍 · Hero(BB) A♣J♦ 탑페어 · 보드 J♠ 6♦ 2♣ · 6way · 프리플랍 레이저(C벳 ~100%)가 내 뒤 · 내 첫 액션',o:['Check','Bet'],a:'Check',r:'Review(실전 복기 · 11-22 H17 AJo +13.5만)',w:'C벳 빈도가 거의 100%인 레이저가 뒤에 있으면 체크로 그의 벳을 받아 첵-레이즈(또는 캡)로 팟을 키웁니다. 이 라인으로 9번 AQo에게 풀밸류를 뽑았습니다.'},
+ {s:'리버 · Hero Q♣Q♦ 오버페어 · 보드 4♠ 5♦ 4♣ J♥ A♠ · 3way · 타이트·패시브가 턴 J에 먼저 Bet, 리버 A에 다시 Bet 10,000 · 팟 110,000',o:['Fold','Call'],a:'Fold',r:'Review(실전 복기 · 11-22 H13 QQ 세이브)',w:'평소 먼저 치지 않는 타이트·패시브가 페어드 보드에서 턴 리드·리버 배럴을 하면 4x·JJ·A 위주입니다(실제 JJ 풀하우스). 오버페어라도 폴드가 정답이었던 핸드.'},
+ {s:'리버 · Hero T♦9♦ 미들페어 · 보드 Q♣ 9♠ 4♥ 2♦ 6♣ · 헤즈업 · 자주 쏘는 루즈 어그로가 플랍·턴·리버 원벳만(레이즈 없음) · 팟 80,000',o:['Fold','Call'],a:'Call',r:'PFX-R04 | 가격형 블러프캐치',w:'필요 승률 10,000/90,000≈11%. 레이즈 없이 매 스트리트 원벳만 미는 공격형은 미스 드로우·에어가 11%를 넘습니다. 11-28 Improvement 4: “턴·리버 레이즈 없이 원벳만 칠 때는 탑·미들페어로 1~2만 더 낼 각오로 콜다운.”'},
+ {s:'10만 PF · SB · 림퍼 3명 · Hero A4o',o:['Fold','Call','Raise'],a:'Fold',r:'Review(DEC-89 · 11-21 H13 SB A4o)',w:'DEC-89: SB 약한 오프수딧(Ax·Kx) 림프 완성 금지 — 레이즈 아니면 폴드. A4o는 OOP에서 A를 맞춰도 키커로 지고, 11-21 H13에서 투페어를 만들고도 플러시에 콜다운으로 졌습니다.'},
+ {s:'10만 PF · BTN · Hero T♠T♦ · 큰 팟 두 번 잃은 공격형이 SB에서 연속 레이즈 중(틸트) · 그가 SB Raise 10,000 · 나머지 폴드',o:['Fold','Call','Cap'],a:'Cap',r:'Review(테이블 다이나믹 · 11-22 15:13 틸트 관찰)',w:'틸트로 마구 레이즈하는 상대의 레인지는 평소보다 훨씬 넓습니다. TT는 그 레인지 상단이라 캡으로 헤즈업 팟을 키워 밸류를 받습니다. 블러프 맞대응이 아니라 강한 패로 크게.'},
+ {s:'세션 · 10만 · 피크 +24만 → 현재 +16만(피크 대비 −8만) · 현장 4시간 · 컨디션 보통',o:['계속','종료'],a:'종료',r:'Review(11-29 Improvement · 트레일링 스톱)',w:'11-29 KL-20261129-01: 피크 +24만(13:30)에서 −8만 이탈한 13:59가 아웃 신호였고, 그 뒤 15시간 끝에 −28만으로 마감했습니다(최대 DD −52만). 피크 대비 −6~7만이면 즉시 아웃.'},
+ {s:'세션 · 10만 · 새벽 1시 · 남은 칩 30,000원(바이인 10% 미만) · 오늘 −25만',o:['리바이인','환전·종료'],a:'환전·종료',r:'Review(11-29 Improvement · 새벽 잔여 칩)',w:'새벽에 바이인 10% 미만이 남으면 리바이인 없이 환전하고 나옵니다(11-29 Improvement 3). 손실 한도 −20만도 이미 넘었습니다.'}
+];
+TRAINING_PROFILE_DEFAULT.drills.live10={name:'10만 실전 복기(11월 누수)',weight:5,seen:0,correct:0,streak:0};
+try{if(trainingProfile&&trainingProfile.drills&&!trainingProfile.drills.live10)trainingProfile.drills.live10=deepClone(TRAINING_PROFILE_DEFAULT.drills.live10)}catch(e){}
+try{if(typeof renderDrillCategoryOptions==='function')renderDrillCategoryOptions()}catch(e){}
+
+// FIELD_PROFILES 기본 분포도 새 구성 비율에 맞춘다(구성 템플릿을 못 쓰는 경로의 대비값).
+FIELD_PROFILES['Kangwon Live'].styles={'Calling Station':.18,'Loose-Passive':.24,'Tight-Passive':.04,Regular:.2,'Tight-Aggressive':.1,'Loose-Aggressive':.08,'Tricky-Aggressive':0,Maniac:0,Nit:.16};
+if(!OPP.some(o=>o[1]==='Nit'))OPP.push(['남기현','Nit',.17,.24]);
+Object.assign(PokerOSDebug,{version:'7.0-candidate',patch:'7.0-candidate-20261201-10man-field-v2',V70,v70On,v70Template,v70ApplyRole,v70State,v70HeroTight,v70HeroLeaks,V70_ROLE_LABEL,V70_SIG_LABEL,STOP_LINES,KANGWON_REGULARS,aiPreflopAction,fieldPostflopAction,newHand,saveCurrentHand,seatKangwonRegulars,fieldStyle,bucketWeight,DRILL_BANK,v53CheckStops});
+
 })();
 </script>
 </body>
