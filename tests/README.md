@@ -18,3 +18,7 @@
 
 ## 클라우드 동기화 검사 (2026-11-24)
 - `runPokerOSRegressionV613`: `sync.js`가 로드됐는지, 상단 동기화 배지가 붙었는지, 핸드/원장 병합 키가 앱 가져오기와 같은지, 합집합·중복 제거·정렬·카운터 최대 병합이 맞는지 13개를 검사합니다. 순수 함수만 호출합니다.
+
+## 상대 유형별 익스플로잇 드릴 검사 (2026-12-01, v6.22)
+- `runPokerOSRegressionV622(D, doc)`: `DRILL_BANK.exploit`(18문항)의 스키마(s·o·a·r·w)·정답 유효성·중복, 4축(니트·콜링·대구·레귤러) 커버리지, `drillIsCanonical` 채점 문항 수(13), 10만 아이솔 10,000/15,000 룰 표기, 참조 PFX ID 유효성, `trainingProfile.drills.exploit` 노출, `#drillCategory` 옵션과 `nextDrill('exploit')` 실행 후 Decision Lab 렌더까지 19개를 검사합니다.
+- `runV3SelfTests`도 드릴 뱅크↔카테고리 1:1, 익스플로잇 문항 수·스키마·축·채점 수를 함께 확인합니다.

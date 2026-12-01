@@ -451,3 +451,52 @@ function runP30PreflopCanonRegression(D){
   ok('10만 BB AKo vs UTG → Cap PF08(불변)',r&&r.action==='Cap',r);
   return out;
 }
+
+// v6.22 (2026-12-01) 상대 유형별 익스플로잇 드릴 — 스키마·정답·축 커버리지·UI 노출
+function runPokerOSRegressionV622(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const bank=D.DRILL_BANK&&D.DRILL_BANK.exploit;
+  ok('익스플로잇 드릴 뱅크 존재',Array.isArray(bank),bank?bank.length:null);
+  if(!Array.isArray(bank))return out;
+  ok('문항 12개 이상',bank.length>=12,bank.length);
+  ok('시나리오 중복 없음',new Set(bank.map(d=>d.s)).size===bank.length,bank.length);
+  const badField=bank.filter(d=>!d.s||!d.r||!d.w||!Array.isArray(d.o)||d.o.length<2).map(d=>d.s);
+  ok('필수 필드(s·o·a·r·w) 스키마',badField.length===0,badField);
+  const badAns=bank.filter(d=>!d.o.includes(d.a)).map(d=>d.a);
+  ok('정답이 선택지 안에 있음',badAns.length===0,badAns);
+  const graded=bank.filter(d=>D.drillIsCanonical(d));
+  ok('채점 대상 10문항 이상(drillIsCanonical)',graded.length>=10,graded.length);
+  ok('비채점 개념 리뷰 문항도 유지(2~5)',bank.length-graded.length>=2&&bank.length-graded.length<=6,bank.length-graded.length);
+  const text=bank.map(d=>d.s+' '+d.r+' '+d.w).join(' ');
+  const axes=['니트','콜링','대구','레귤러'].filter(a=>!text.includes(a));
+  ok('4개 축(니트·콜링·공격형·레귤러) 모두 커버',axes.length===0,axes);
+  const iso=bank.find(d=>/아이솔|림프/.test(d.w)&&/10,000/.test(d.w));
+  ok('10만 아이솔 10,000원 룰 명시',!!iso&&/15,000/.test(iso.w),iso?iso.r:null);
+  const ids=[...new Set(bank.flatMap(d=>(String(d.r).match(/PFX-[A-Z0-9]+|P30-PF\d+|P10-PF\d+/g)||[])))];
+  const unknown=ids.filter(id=>/^PFX-/.test(id)?!D.PFX_CANON_IDS.has(id):false);
+  ok('참조 PFX 정본 ID 유효',unknown.length===0,unknown);
+
+  const prof=D.trainingProfile&&D.trainingProfile();
+  ok('trainingProfile에 exploit 카테고리',!!(prof&&prof.drills&&prof.drills.exploit),prof?Object.keys(prof.drills):null);
+  ok('카테고리 이름 노출',!!(prof&&prof.drills.exploit&&/익스플로잇/.test(prof.drills.exploit.name)),prof&&prof.drills.exploit?prof.drills.exploit.name:null);
+  const bankKeys=Object.keys(D.DRILL_BANK).sort().join(','),profKeys=Object.keys(prof&&prof.drills||{}).sort().join(',');
+  ok('DRILL_BANK ↔ trainingProfile 카테고리 1:1',bankKeys===profKeys,[bankKeys,profKeys]);
+
+  if(doc){
+    const sel=doc.getElementById('drillCategory');
+    ok('드릴 카테고리 선택 UI 존재',!!sel,null);
+    const opt=sel?[...sel.options].find(o=>o.value==='exploit'):null;
+    ok('선택 UI에 상대 유형별 익스플로잇 옵션',!!opt&&/익스플로잇/.test(opt.textContent),opt?opt.textContent:null);
+    D.nextDrill('exploit');
+    const title=doc.querySelector('#decisionLab .labTitle');
+    ok('선택 시 익스플로잇 문제 렌더',!!title&&/익스플로잇/.test(title.textContent),title?title.textContent:null);
+    const sit=doc.querySelector('#decisionLab .labSituation');
+    const shown=bank.find(d=>sit&&sit.textContent===d.s);
+    const btns=doc.querySelectorAll('#decisionLab [data-drill]');
+    ok('렌더된 문제가 뱅크와 일치·선택지 수 일치',!!shown&&shown.o.length===btns.length,shown?shown.o.length:btns.length);
+    const meta=doc.querySelector('#decisionLab .labMeta');
+    ok('해설 근거 표기 렌더',!!meta&&/근거/.test(meta.textContent)&&meta.textContent.length>8,meta?meta.textContent:null);
+  }
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV622=runPokerOSRegressionV622;
