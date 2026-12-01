@@ -176,7 +176,12 @@ function runPokerOSRegressionV64(D,doc){
   const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
   ok('프로필 설명 6종',Object.keys(D.PROFILE_META).length===6,Object.keys(D.PROFILE_META));
   ok('프로필 설명 표시 요소',!!doc.getElementById('profileHelp'),null);
-  const m=doc.querySelector('.seat .mini');ok('좌석 카드 너비 ≥ 22px',!m||parseFloat(getComputedStyle(m).width)>=22,m&&getComputedStyle(m).width);
+  // 2026-12-01(v6.22): 1px iframe에서는 모바일 레이아웃 미디어쿼리가 걸려(.seat .mini 17px) 이 검사가 항상 실패했다.
+  // 의도(v6.4 '카드 크게')를 유지하면서 viewport에 흔들리지 않게 스타일시트의 데스크톱 규칙을 본다.
+  const m=doc.querySelector('.seat .mini');
+  let seatW=null;
+  if(m){const css=[...doc.querySelectorAll('style')].map(s=>s.textContent||'').join('\n');const rules=[...css.matchAll(/\.seat \.mini\{[^}]*?width:(\d+)px/g)].map(x=>Number(x[1]));seatW=rules.length?Math.max(...rules):null;}
+  ok('좌석 카드 너비 ≥ 22px(스타일시트 데스크톱 규칙)',!m||seatW>=22,seatW);
   return out;
 }
 
@@ -473,8 +478,9 @@ function runPokerOSRegressionV622(D,doc){
   const iso=bank.find(d=>/아이솔|림프/.test(d.w)&&/10,000/.test(d.w));
   ok('10만 아이솔 10,000원 룰 명시',!!iso&&/15,000/.test(iso.w),iso?iso.r:null);
   const ids=[...new Set(bank.flatMap(d=>(String(d.r).match(/PFX-[A-Z0-9]+|P30-PF\d+|P10-PF\d+/g)||[])))];
-  const unknown=ids.filter(id=>/^PFX-/.test(id)?!D.PFX_CANON_IDS.has(id):false);
-  ok('참조 PFX 정본 ID 유효',unknown.length===0,unknown);
+  const canonIds=new Set(((D.POSTFLOP_CANON&&D.POSTFLOP_CANON.rules)||[]).map(r=>r.id));
+  const unknown=ids.filter(id=>/^PFX-/.test(id)?!canonIds.has(id):false);
+  ok('참조 PFX 정본 ID 유효(비채점 규칙 포함)',unknown.length===0,unknown);
 
   const prof=D.trainingProfile&&D.trainingProfile();
   ok('trainingProfile에 exploit 카테고리',!!(prof&&prof.drills&&prof.drills.exploit),prof?Object.keys(prof.drills):null);
