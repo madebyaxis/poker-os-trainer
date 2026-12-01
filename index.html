@@ -4603,7 +4603,8 @@ function drillIsCanonical(d){
  const m=r.match(/PFX-[A-Z0-9]+/);
  if(m)return PFX_CANON_IDS.has(m[0]);
  if(/^P30-(PF0[1-9]|PF1[0-6])(?: |$)/.test(r))return true;
- return /^P10-(PF0[1-589]|PF1[234]|R0[1-4]|F01|T0[45])(?: |$| v)/.test(r);
+ /* v6.22: P10-PF06(2-3 Limpers Value Raise)은 CANON.limp23의 정본 규칙이고 live에서도 채점되는데 화이트리스트에서 빠져 있어 추가했습니다. */
+ return /^P10-(PF0[1-689]|PF1[234]|R0[1-4]|F01|T0[45])(?: |$| v)/.test(r);
 }
 
 const V3_SELF_TEST=runV3SelfTests();if(initialSkillBag('exam').filter(x=>x==='Strong').length<1)V3_SELF_TEST.bad.push('exam-strong');
