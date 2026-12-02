@@ -339,6 +339,7 @@ aside.side.stash{display:none!important}
       <div class="field"><label>전략 실험 태그</label><input id="strategyTag" list="strategyTagList" maxlength="24" placeholder="기본" autocomplete="off" style="min-height:42px;border-radius:10px;border:1px solid var(--line);background:#171b18;color:var(--text);padding:9px 12px;width:150px" title="새 세션부터 적용됩니다. 손익 리포트에서 태그별로 따로 볼 수 있습니다. 비우면 기본."><datalist id="strategyTagList"></datalist></div>
       <button class="btn primary" id="start">새 세션</button>
       <button class="btn autoOn" id="autoToggle" type="button">자동 진행 ON</button>
+      <button class="btn" id="speedToggle" type="button" title="빠르게: 지금처럼 빠른 진행 · 보통: 상대 액션을 1초 안팎 간격으로 보여주고 내가 폴드해도 빨리감기하지 않음">속도: 빠르게</button>
       <button class="btn" id="soundToggle" type="button" title="칩·액션 효과음 켜기/끄기">🔊 효과음 ON</button><input id="soundVol" type="range" min="0" max="100" step="5" value="60" aria-label="효과음 볼륨" title="효과음 볼륨" style="width:84px;align-self:center">
       <button class="btn rebuyBtn" id="rebuyHero" type="button" disabled>리바인</button>
       <button class="btn sitoutBtn" id="sitOut" type="button" disabled title="지금 스택으로 일어납니다(캐시아웃). 핸드 중이면 이번 핸드가 끝나면 일어납니다.">일어나기</button>
@@ -6939,6 +6940,49 @@ TRAINING_PROFILE_DEFAULT.drills.calldown={name:'빅팟 턴·리버 콜다운 vs 
 try{if(trainingProfile&&trainingProfile.drills&&!trainingProfile.drills.calldown)trainingProfile.drills.calldown=deepClone(TRAINING_PROFILE_DEFAULT.drills.calldown)}catch(e){}
 try{if(typeof renderDrillCategoryOptions==='function')renderDrillCategoryOptions()}catch(e){}
 Object.assign(PokerOSDebug,{version:'7.1-candidate',patch:'7.1-candidate-20261202-bigpot-calldown',v71Equity,v71Kind,v71SpotText,act,v70ApplyRole,fieldPostflopAction,saveCurrentHand,DRILL_BANK});
+
+// ===== Patch 2026-12-02 v7.2: 플레이 속도(빠르게 / 보통) =====
+// 빠르게: 기존 그대로(상대 액션 0.05~0.14초, 내가 폴드하면 결과까지 빨리감기, 결과 0.5~1.5초).
+// 보통: 상대 액션 프리플랍 0.75초·플랍 이후 1초, 액션 사이 0.15초, 내가 폴드해도 빨리감기하지 않고 같은 속도로 보여줌,
+//       결과 화면 폴드 종료 1.8초·쇼다운 3초·내가 빠진 핸드 1.5초 — 다른 플레이어의 라인·쇼다운 패를 관찰하기 위한 속도.
+const V72_SPEED_KEY='poker_os_speed_v1';
+let v72Speed=(()=>{try{return localStorage.getItem(V72_SPEED_KEY)==='normal'?'normal':'fast'}catch(e){return 'fast'}})();
+function v72SetSpeed(m){
+ v72Speed=m==='normal'?'normal':'fast';try{localStorage.setItem(V72_SPEED_KEY,v72Speed)}catch(e){}
+ const b=$('speedToggle');if(b){b.textContent='속도: '+(v72Speed==='normal'?'보통':'빠르게');b.classList.toggle('autoOn',v72Speed==='normal')}
+ if(v72Speed==='normal'&&S&&S.fastForward&&!S.handOver&&!S.v72ForcedFast){S.fastForward=false;try{render()}catch(e){}}
+ return v72Speed;
+}
+const v72PrevDelay=v694Delay;
+v694Delay=function(normal,heroFolded,preHero){
+ if(v72Speed!=='normal')return v72PrevDelay(normal,heroFolded,preHero);
+ if(normal>=150)return S&&S.street==='preflop'?750:1000; // 상대 액션 간격
+ return 150; // 액션 처리 후 다음 차례까지
+};
+const v72PrevAct=act;
+act=function(seat,a,hero){
+ const r=v72PrevAct.apply(this,arguments);
+ try{if(hero&&v72Speed==='normal'&&S&&S.fastForward&&!S.v72ForcedFast&&!S.handOver){S.fastForward=false;$('hint').textContent='폴드 완료 · 보통 속도로 남은 플레이어의 액션을 보여줍니다.';render()}}catch(e){}
+ return r;
+};
+const v72PrevSchedule=scheduleNextHand;
+scheduleNextHand=function(){
+ if(v72Speed!=='normal')return v72PrevSchedule.apply(this,arguments);
+ if(autoTimer){clearTimeout(autoTimer);autoTimer=null}
+ if(!S||!S.handOver)return;
+ if(S.trainingGateActive||S.heroNeedsRebuy||!autoNext)return v72PrevSchedule.apply(this,arguments);
+ $('next').disabled=false;
+ const holdMs=!shouldPauseForResult()?1500:(S.showdownReached?3000:1800);
+ $('hint').textContent=($('hint').textContent?$('hint').textContent+' · ':'')+(holdMs/1000).toFixed(1).replace(/\.0$/,'')+'초 후 다음 핸드 자동 시작';
+ const scheduledHand=S.hand;
+ autoTimer=setTimeout(()=>{autoTimer=null;if(autoNext&&S&&S.handOver&&S.hand===scheduledHand)newHand()},holdMs);
+ persistSession();
+};
+$('speedToggle').addEventListener('click',()=>v72SetSpeed(v72Speed==='normal'?'fast':'normal'));
+v72SetSpeed(v72Speed);
+const v72PrevSetFast=PokerOSDebug.setFast;
+Object.assign(PokerOSDebug,{version:'7.2-candidate',patch:'7.2-candidate-20261202-speed',v72SetSpeed,v72GetSpeed:()=>v72Speed,v694Delay,scheduleNextHand,act,
+ setFast:x=>{if(S)S.v72ForcedFast=!!x;return v72PrevSetFast?v72PrevSetFast(x):(S&&(S.fastForward=!!x))}});
 
 })();
 </script>

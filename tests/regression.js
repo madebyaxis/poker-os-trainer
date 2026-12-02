@@ -576,3 +576,24 @@ function runPokerOSRegressionV71(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV71=runPokerOSRegressionV71;
+
+// v7.2 (2026-12-02): 플레이 속도 버튼(빠르게/보통).
+function runPokerOSRegressionV72(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const btn=doc&&doc.getElementById('speedToggle');
+  ok('속도 버튼 존재',!!btn,btn?btn.textContent:null);
+  const prev=D.v72GetSpeed&&D.v72GetSpeed();
+  try{
+    D.v72SetSpeed('normal');
+    ok('보통 모드 라벨',btn&&/보통/.test(btn.textContent),btn&&btn.textContent);
+    const d=D.v694Delay(170,70,45),g=D.v694Delay(80,40,22);
+    ok('보통: 상대 액션 0.75~1초',d>=750&&d<=1000,d);
+    ok('보통: 내가 폴드해도 같은 간격(70ms 빨리감기 없음)',D.v694Delay(170,70,45)===d,null);
+    ok('보통: 액션 사이 0.15초',g===150,g);
+    D.v72SetSpeed('fast');
+    ok('빠르게 모드 라벨',btn&&/빠르게/.test(btn.textContent),btn&&btn.textContent);
+  }finally{D.v72SetSpeed(prev||'fast')}
+  ok('설정 복원',D.v72GetSpeed()===(prev||'fast'),D.v72GetSpeed());
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV72=runPokerOSRegressionV72;
