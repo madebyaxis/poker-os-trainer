@@ -6832,6 +6832,114 @@ FIELD_PROFILES['Kangwon Live'].styles={'Calling Station':.18,'Loose-Passive':.24
 if(!OPP.some(o=>o[1]==='Nit'))OPP.push(['남기현','Nit',.17,.24]);
 Object.assign(PokerOSDebug,{version:'7.0-candidate',patch:'7.0-candidate-20261201-10man-field-v2',V70,v70On,v70Template,v70ApplyRole,v70State,v70HeroTight,v70HeroLeaks,V70_ROLE_LABEL,V70_SIG_LABEL,STOP_LINES,KANGWON_REGULARS,aiPreflopAction,fieldPostflopAction,newHand,saveCurrentHand,seatKangwonRegulars,fieldStyle,bucketWeight,DRILL_BANK,v53CheckStops});
 
+// ===== Patch 2026-12-02 v7.1: 빅팟 턴·리버 콜다운 vs 세미블러프 훈련 =====
+// 문제: 정본 PFX-R04(리버 블러프캐치)는 마른 보드만, 턴엔 세미블러프 레이즈 콜 규칙이 없어 훈련이 폴드 쪽으로 기울어 있었다.
+// 1) 판정: 팟 10BB+에서 턴·리버 벳/레이즈를 받은 히어로 결정마다, 그 순간 공격자의 실제 패 기준 내 승률(턴은 남은 리버 전부 계산)과
+//    필요 승률(콜/(팟+콜))을 비교해 핸드 종료 후 알려준다. 결과(런아웃)가 아니라 상대 실제 패 대비 EV 기준.
+// 2) 상대: 공격형은 드로우로 턴 레이즈·배럴(semiBarrel), 리버에선 대부분 포기하고 일부만 블러프. 레귤러 30%도 보유.
+// 3) 드릴 calldown 11문항(콜 7 · 폴드 4) — DEC-92(리버 콜다운은 관찰 10핸드+PostAgg 확인 상대만)와 함께 쓴다.
+// 4) 리포트: 빅팟 콜다운 카드(정답률·놓친 콜다운·과콜·상대 패 유형별).
+function v71Equity(hero,opp,board){
+ const known=new Set([...hero,...opp,...board].map(cardKey));
+ const score=b=>{const h=ev7([...hero,...b]),o=ev7([...opp,...b]),c=cmp(h,o);return c>0?1:c===0?.5:0};
+ if(board.length>=5)return score(board.slice(0,5));
+ const rest=[];for(const s of SUITS)for(const r of RANKS){const c={r,s,v:RV[r]};if(!known.has(cardKey(c)))rest.push(c)}
+ if(board.length===4){let t=0;for(const c of rest)t+=score([...board,c]);return t/rest.length}
+ let t=0,n=0;for(let i=0;i<rest.length;i++)for(let j=i+1;j<rest.length;j++){t+=score([...board,rest[i],rest[j]]);n++}return t/n;
+}
+function v71Kind(opp,hero,board,street){
+ const now=cmp(ev7([...opp.hole,...board]),ev7([...hero.hole,...board]));
+ if(now>0)return {kind:'value',label:'밸류(이미 앞섬)'};
+ const dr=kwDraws(opp);
+ if(street==='turn'&&dr.outs>=4)return {kind:'semi',label:`세미블러프(${dr.label||'드로우'} ${dr.outs}아웃)`};
+ const hc=handClass(opp);
+ return {kind:'bluff',label:['high_card'].includes(hc)?'블러프(노페어)':'블러프·약한 패(내 패보다 아래)'};
+}
+const v71PrevAct=act;
+act=function(seat,a,hero){
+ try{
+  if(hero&&S&&seat===S.hero&&(S.street==='turn'||S.street==='river')){
+   const p=S.players[seat],tc=Math.max(0,S.currentBet-p.streetBet),bb=S.cfg.bb;
+   if(tc>0&&S.pot>=10*bb){
+    const hs=(S.publicActionHistory||[]).filter(x=>x.street===S.street&&x.seat!==seat&&['Bet','Raise','Re-raise','Cap','3-bet'].includes(x.semantic));
+    const agg=hs.length?S.players[hs[hs.length-1].seat]:null;
+    if(agg&&!agg.folded&&agg.hole&&agg.hole.length===2){
+     const eq=v71Equity(p.hole,agg.hole,S.board),req=tc/(S.pot+tc),k=v71Kind(agg,p,S.board,S.street);
+     const ways=S.players.filter(x=>!x.folded).length;
+     (S.v71spots=S.v71spots||[]).push({hand:S.hand,street:S.street,potBB:+(S.pot/bb).toFixed(1),tc,req:+req.toFixed(3),eq:+eq.toFixed(3),
+      best:eq>=req?'Call':'Fold',act:a==='raise'?'Raise':a==='call'?'Call':a==='fold'?'Fold':a,kind:k.kind,label:k.label,
+      opp:{seat:agg.seat,name:agg.name,type:agg.type,role:agg.v70role||null,traits:agg.traits||[]},ways,facing:hs[hs.length-1].semantic});
+    }
+   }
+  }
+ }catch(e){console.error('v71 spot',e)}
+ return v71PrevAct.apply(this,arguments);
+};
+function v71SpotText(s){
+ const who=`${s.opp.name}${s.opp.role&&V70_ROLE_LABEL[s.opp.role]?'('+V70_ROLE_LABEL[s.opp.role]+')':''}`;
+ const ok=s.act==='Raise'?(s.best==='Call'):s.act===s.best;
+ const verdict=ok?'✓':(s.best==='Call'?'✗ 놓친 콜다운':'✗ 과콜');
+ return `빅팟 콜다운 판정 · ${s.street==='turn'?'턴':'리버'} 팟 ${s.potBB}BB · ${who}의 실제 패 = ${s.label} · 내 승률 ${Math.round(s.eq*100)}% vs 필요 ${Math.round(s.req*100)}% → ${s.best==='Call'?'콜':'폴드'}가 맞음 · 내 선택 ${s.act} ${verdict}${s.ways>2?' (멀티웨이라 참고용)':''}`;
+}
+const v71PrevSave=saveCurrentHand;
+saveCurrentHand=function(){
+ const before=!S||S.historySaved;const spots=(!before&&S&&S.v71spots||[]).filter(s=>s.hand===S.hand);
+ v71PrevSave.apply(this,arguments);
+ if(before||!S||!S.historySaved)return;
+ try{
+  S.v71spots=[];if(!spots.length)return;
+  for(const s of spots)log(v71SpotText(s),'sys');
+  const hintEl=$('hint');if(hintEl&&!/실전 누수 경고/.test(hintEl.textContent))hintEl.textContent=v71SpotText(spots[spots.length-1]);
+  const hist=loadHistory(),last=hist[hist.length-1];if(!last||last.sessionId!==S.sessionId)return;
+  last.calldownSpots=spots;saveHistory(hist);
+ }catch(e){console.error('v71 save',e)}
+};
+// ---------- 상대: 드로우 세미블러프 배럴 ----------
+const v71ApplyRole=v70ApplyRole;
+v70ApplyRole=function(p,role,sig){
+ v71ApplyRole(p,role,sig);
+ if(role==='lag'||(role==='reg'&&Math.random()<.3)){if(!p.traits.includes('semiBarrel'))p.traits.push('semiBarrel')}
+ return p;
+};
+const v71PrevPost=fieldPostflopAction;
+fieldPostflopAction=function(p,tc,sc,k){
+ const r=v71PrevPost(p,tc,sc,k);
+ try{
+  if(!v70On()||!p||p.seat===S.hero||!v70Has(p,'semiBarrel')||S.street==='preflop'||p.v70tilt>0)return r;
+  const st=S.street,dr=kwDraws(p),tier=kwMadeTier(p),n=live().length,canRaise=S.currentBet<cap()&&p.stack>tc,R=Math.random,bb=S.cfg.bb;
+  const raises=v70StreetRaises(p),big=S.pot>=8*bb;
+  if(dr.outs>=8&&st!=='river')p.v71drew=S.hand;
+  if(st==='turn'&&dr.outs>=8&&canRaise&&!['strong'].includes(tier)){
+   if(tc>0&&raises===0&&big&&R()<.4){p.auditIntent={tag:'v71-turn-semi-raise',reason:dr.label,street:st};return 'raise'}
+   if(tc<=0&&n<=3&&R()<.6){p.auditIntent={tag:'v71-turn-semi-bet',reason:dr.label,street:st};return 'raise'}
+  }
+  if(st==='river'&&p.v71drew===S.hand&&['weak','air'].includes(tier)){
+   if(tc<=0)return n<=2&&R()<.25?(p.auditIntent={tag:'v71-river-missed-bluff',reason:'missed draw',street:st},canRaise?'raise':'check'):'check';
+   if(tc>0)return 'fold';
+  }
+ }catch(e){console.error('v71 post',e)}
+ return r;
+};
+// ---------- 드릴 ----------
+// 10만: 턴·리버 1벳 10,000. 필요 승률 = 콜 / (콜 후 팟). DEC-92: 리버 콜다운은 관찰 10핸드 + PostAgg 확인 상대만.
+DRILL_BANK.calldown=[
+ {s:'턴 · Hero A♠Q♦ 탑페어 탑키커 · 보드 Q♣ 8♥ 4♥ 9♠ · 헤즈업 · 드로우로 턴 레이즈를 자주 치는 상대(관찰 15핸드)가 내 Bet에 Raise · 콜 10,000 · 팟 90,000',o:['Fold','Call','Cap'],a:'Call',r:'Review(빅팟 콜다운 · 세미블러프 턴 레이즈)',w:'필요 승률 10,000/100,000=10%. 이 상대의 턴 레이즈 레인지엔 하트 드로우·JT·T7·J10 같은 양차가 많아 AQ가 앞서는 경우가 대부분입니다. 캡은 드로우에게 팟만 키워 줍니다 — 콜하고 리버에 드로우가 빗나가면 체크-콜, 완성되면 정리.'},
+ {s:'턴 · Hero A♠Q♦ · 보드 Q♣ 8♥ 4♥ 9♠ · 헤즈업 · 레이즈를 거의 안 하는 니트가 내 Bet에 Raise · 콜 10,000 · 팟 90,000',o:['Fold','Call'],a:'Fold',r:'Review(빅팟 콜다운 · 니트 레이즈=강패)',w:'같은 보드라도 상대가 바뀌면 답이 바뀝니다. 니트의 턴 레이즈는 셋·투페어·JT 스트레이트가 대부분(P-21: “레이즈는 강한 핸드 신호”). AQ의 승률은 투페어 상대 약 7~18%(어떤 투페어냐에 따라), 셋 상대 약 5%, JT 스트레이트 상대 0% — 레인지 전체로 필요 10%를 넘기기 어렵습니다.'},
+ {s:'리버 · Hero A♠Q♦ · 보드 Q♣ 8♥ 4♥ 9♠ 2♣ · 헤즈업 · 위 턴 레이즈를 친 드로우형이 리버 Bet 10,000 · 팟 120,000',o:['Fold','Call'],a:'Call',r:'PFX-R04 | 가격형 블러프캐치',w:'하트·줄 모두 빗나간 블랭크 리버. 필요 승률 10,000/130,000≈7.7%. 턴 세미블러프 레인지 중 리버까지 미는 미스 드로우가 7.7%만 넘어도 콜이 이득입니다. 단 DEC-92: 관찰 10핸드+PostAgg 확인된 상대일 때.'},
+ {s:'리버 · Hero K♠K♦ 오버페어 · 보드 J♦ 7♠ 2♣ 5♥ 9♣ · 헤즈업 · 변칙 LAG(관찰 20핸드, 에어로 리버 블러프 쇼다운 확인)가 플랍 Raise·턴·리버 Bet · 팟 100,000',o:['Fold','Call'],a:'Call',r:'Review(실전 · 11-22 4번 A9o 리버 블러프, KK 콜다운)',w:'11-22 4번은 원페어·에어로도 레이즈·3배럴을 쳤고 KK 콜다운에 잡혔습니다. 필요 승률 약 9%. 공격성이 확인된 상대에겐 오버페어로 리버까지 콜다운합니다.'},
+ {s:'리버 · Hero K♠K♦ · 보드 J♦ 7♠ 2♣ 5♥ 9♣ · 헤즈업 · 처음 본 상대(관찰 4핸드)가 플랍 Raise·턴·리버 Bet · 팟 100,000',o:['Fold','Call'],a:'Fold',r:'Review(DEC-92 · 관찰 10핸드 미만)',w:'같은 라인이라도 관찰이 부족하면 Pool 기본값(블러프 거의 없음)을 씁니다. DEC-92: 리버 콜다운은 관찰 10핸드+PostAgg 확인 상대만. 3스트리트 연속 공격은 투페어+ 비중이 높습니다.'},
+ {s:'턴 · Hero(BB) J♥T♥ 탑페어+백도어 · 보드 J♣ 6♦ 3♠ 8♠ · 헤즈업 · 프리 레이저(C벳 ~100%)가 플랍 C벳·턴 Bet · 콜 10,000 · 팟 60,000',o:['Fold','Call','Raise'],a:'Call',r:'Review(빅팟 콜다운 · C벳 100% 상대)',w:'C벳을 거의 항상 치는 상대의 턴 배럴엔 오버카드·스페이드 드로우·97 같은 양차가 많습니다. 필요 승률 약 14%. 탑페어는 앞서 있을 때가 많아 콜, 레이즈는 드로우만 쫓아냅니다(리버 얇은 밸류를 안 하는 상대라 리버 체크면 쇼다운).'},
+ {s:'턴 · Hero A♦A♠ · 보드 9♠ 7♠ 2♦ Q♥ · 3way · 마른 아저씨형(턴 레이즈=드로우 편중, 다른 스트리트는 패시브)이 내 Bet에 Raise, 다른 한 명 폴드 · 콜 10,000 · 팟 110,000',o:['Fold','Call','Cap'],a:'Call',r:'Review(빅팟 콜다운 · 턴 드로우 레이즈형)',w:'이 상대의 턴 레이즈는 스페이드 드로우·T8·JT·86 같은 드로우 비중이 높습니다. AA는 대부분 앞서고 필요 승률은 약 8%. 캡은 드로우에게 좋은 가격을 줄 뿐이라 콜, 리버 블랭크면 이 상대는 체크하는 경향 — 얇은 밸류벳 후보.'},
+ {s:'턴 · Hero A♦A♠ · 보드 9♠ 9♦ 2♣ 7♥ · 3way · 패시브 콜링 계열이 턴 페어드 보드에서 내 Bet에 Raise · 콜 10,000 · 팟 110,000',o:['Fold','Call'],a:'Fold',r:'Review(빅팟 콜다운 · 패시브 레이즈=강패)',w:'드로우가 거의 없는 페어드 보드에서 패시브가 레이즈 = 9x 트립스·77 풀하우스가 대부분(11-13 KK·11-29 H19 교훈). AA 아웃은 2장(약 5%), 필요 약 8% — 폴드.'},
+ {s:'리버 · Hero Q♥J♥ 탑페어 · 보드 Q♠ 9♣ 5♦ 3♥ 2♠ · 헤즈업 · 플랍에 드로우 동반 레이즈를 치고 리버엔 정리하는 상대(P-22형)가 이번엔 리버 Bet 10,000 · 팟 80,000',o:['Fold','Call'],a:'Call',r:'PFX-R04 | 가격형 블러프캐치',w:'미스 드로우가 많은 상대가 블랭크 리버에 벳할 때 필요 승률 약 11%. 이 상대는 리버에서 대개 정리하지만 벳 레인지에 미스 드로우가 섞이면 Q 탑페어로 콜이 맞습니다.'},
+ {s:'턴 · Hero K♥Q♣ · 보드 K♦ K♠ T♣ 3♥ · 3way · 내 Bet에 상대 Raise, 내가 Cap했고 상대 콜 → 리버 A♦ 상대 Bet 10,000 · 팟 150,000',o:['Fold','Call'],a:'Call',r:'PFX-R05 | 리버 거대 팟 예외 콜',w:'11-27 H24 구조. 팟 15BB+에서 필요 승률 약 6%. KT 풀하우스·AK에게 지지만 KJ·K9·QJ 블러프캐치가 섞이고 거대 팟이라 리버는 콜. (리버 A에서 내가 먼저 벳하는 건 피하고 체크-콜)'},
+ {s:'턴 · Hero A♣9♣ 탑페어 약키커 · 보드 A♥ 8♥ 4♠ 6♥ · 4way · 앞에서 Bet, 다른 한 명 Raise, 나 · 콜 20,000 · 팟 80,000',o:['Fold','Call'],a:'Fold',r:'PFX-T04 | 턴 멀티위험 블러프캐처 폴드',w:'세미블러프가 섞여도 멀티웨이 벳-레이즈 앞에서 A9는 플러시 완성 보드·투페어·키커 도미네이션에 동시에 지고 처음 벳한 사람이 캡할 수도 있습니다. 빅팟 콜다운은 헤즈업·1명 공격 구도에서만.'}
+];
+TRAINING_PROFILE_DEFAULT.drills.calldown={name:'빅팟 턴·리버 콜다운 vs 세미블러프',weight:4,seen:0,correct:0,streak:0};
+try{if(trainingProfile&&trainingProfile.drills&&!trainingProfile.drills.calldown)trainingProfile.drills.calldown=deepClone(TRAINING_PROFILE_DEFAULT.drills.calldown)}catch(e){}
+try{if(typeof renderDrillCategoryOptions==='function')renderDrillCategoryOptions()}catch(e){}
+Object.assign(PokerOSDebug,{version:'7.1-candidate',patch:'7.1-candidate-20261202-bigpot-calldown',v71Equity,v71Kind,v71SpotText,act,v70ApplyRole,fieldPostflopAction,saveCurrentHand,DRILL_BANK});
+
 })();
 </script>
 </body>

@@ -24,6 +24,7 @@
     if(typeof runPostflopCanonRegression==='function'){const x=runPostflopCanonRegression(D);const f=x.filter(t=>!t.pass);r.total+=x.length;r.passed+=x.length-f.length;r.failed=r.failed.concat(f)}
     if(typeof runP30PreflopCanonRegression==='function'){const x=runP30PreflopCanonRegression(D);const f=x.filter(t=>!t.pass);r.total+=x.length;r.passed+=x.length-f.length;r.failed=r.failed.concat(f)}
     if(typeof runPokerOSRegressionV622==='function'){const x=runPokerOSRegressionV622(D,document.getElementById('app').contentDocument);const f=x.filter(t=>!t.pass);r.total+=x.length;r.passed+=x.length-f.length;r.failed=r.failed.concat(f)}
+    if(typeof runPokerOSRegressionV71==='function'){const x=runPokerOSRegressionV71(D,document.getElementById('app').contentDocument);const f=x.filter(t=>!t.pass);r.total+=x.length;r.passed+=x.length-f.length;r.failed=r.failed.concat(f)}
     if(typeof runPokerOSRegressionV70==='function'){const x=runPokerOSRegressionV70(D,document.getElementById('app').contentDocument);const f=x.filter(t=>!t.pass);r.total+=x.length;r.passed+=x.length-f.length;r.failed=r.failed.concat(f)}
     out.innerHTML=`<h3 class="${r.failed.length?'bad':'ok'}">${r.passed} / ${r.total} PASS</h3>`+
       (r.failed.length?'<pre>'+r.failed.map(f=>'✗ '+f.name+'\n'+JSON.stringify(f.got,null,1)).join('\n\n')+'</pre>':'<p class="ok">모든 검사를 통과했습니다.</p>');

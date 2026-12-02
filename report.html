@@ -109,6 +109,7 @@ tr.clickable{cursor:pointer}tr.clickable:hover td{background:#1d2a20}
   <div class="card"><h2>교정할 핸드</h2><div class="desc">정본과 다르게 친 결정입니다. "모델 참고"는 정본이 없는 구간에서 엔진 권고와 달랐던 결정이라 채점에는 넣지 않습니다.</div>
    <div class="chips" id="fixChips"><button data-v="canon" class="on">정본 교정</button><button data-v="hi">고확신 오류</button><button data-v="pre">프리플랍</button><button data-v="post">포스트플랍</button><button data-v="model">모델 참고</button><button data-v="cheap">싼 가격 폴드</button><button data-v="mc">밸류·벳 점검</button></div>
    <div id="fixList"></div><div class="row"><button id="fixMore" hidden>더 보기</button><span class="note" id="fixNote"></span></div></div>
+  <div class="card" id="cdCard" hidden><h2>빅팟 턴·리버 콜다운 <span class="note">상대 실제 패 기준 · v7.1 이후</span></h2><div class="desc">팟 10BB 이상에서 턴·리버 벳/레이즈를 받은 결정만 모았습니다. 그 순간 공격자의 실제 패 대비 내 승률(턴은 남은 리버 전부 계산)이 필요 승률보다 높으면 콜이 정답입니다. 런아웃 결과가 아니라 EV 기준이라 결과와 다를 수 있습니다.</div><div class="tblwrap"><table id="cdTable"></table></div><div id="cdList" class="desc"></div></div>
   <div class="card" id="dynCard" hidden><h2>10만 테이블 다이나믹 · 실전 누수 <span class="note">v7.0 이후 핸드</span></h2><div class="desc">트레이너 10만 현장 v2에서 기록한 테이블 흐름(조용·보통·액션 구간), 상대 틸트, 내 타이트 이미지별 손익과 실전 누수 경고 횟수입니다. 표본이 적은 칸은 방향만 참고하세요.</div><div class="tblwrap"><table id="dynTable"></table></div><div id="dynLeaks" class="desc"></div></div>
   <div class="card"><h2>상대 쇼다운 공개 패</h2><div class="desc">쇼다운에서 실제로 보여준 패입니다(현장에서도 보이는 정보). 같은 프리플랍 라인이 어떤 패였는지 쌓아 두면 상대 범위를 읽는 감이 생깁니다. 등급 1=QQ+/AK · 2=TT+/AQ/AJs/KQs · 3=77+/AT+/KQo 등 · 4=작은 페어·수딧 커넥터 · 5=루즈 플레이어 패 · 6=정크.</div><div id="sdSummary"></div><div id="sdList"></div><div class="row"><button id="sdMore" hidden>더 보기</button></div></div>
   <div class="card"><h2>스트리트별 정확도</h2><div class="tblwrap"><table id="streetTable"></table></div></div>
@@ -408,7 +409,7 @@ function render(){
  renderTagSelect();
  const sessions=currentSessions(),pts=cumulative(sessions);
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===prefs.tab));document.querySelectorAll('section[data-tab]').forEach(x=>x.hidden=x.dataset.tab!==prefs.tab);
- renderCoach();try{renderDyn()}catch(e){console.error('dyn',e)}renderKpis(sessions,pts);renderCurve(sessions,pts);renderStrategy();renderPeers();renderBuckets(sessions);renderInsights(sessions);renderTable(sessions);renderDetail();renderObs();renderOpp();
+ renderCoach();try{renderDyn()}catch(e){console.error('dyn',e)}try{renderCalldown()}catch(e){console.error('cd',e)}renderKpis(sessions,pts);renderCurve(sessions,pts);renderStrategy();renderPeers();renderBuckets(sessions);renderInsights(sessions);renderTable(sessions);renderDetail();renderObs();renderOpp();
  const n=loadReal().length;$('realStatus').textContent=n?`실전 세션 ${n}개 저장됨`:'저장된 실전 기록 없음';
  if(prefs.src==='real'&&!n)$('curve').innerHTML='<div class="empty">아직 실전 기록이 없습니다. 아래 "실전 기록 불러오기"에서 파일을 불러오세요.</div>';
 }
@@ -468,6 +469,19 @@ function patternOf(r){
 function situationOf(r){return r.st==='preflop'?`프리플랍 · ${FACING_KO[r.fc]||r.fc||'-'}`:`${STREET_KO[r.st]} · ${r.tc>0?'벳 직면':'먼저 액션'}`}
 function vrow(badge,title,sub,val){const B={good:['b-good','좋음'],warn:['b-warn','주의'],bad:['b-bad','교정'],na:['b-na','표본 부족']}[badge];return `<div class="vrow"><span class="badge ${B[0]}">${B[1]}</span><div><div class="vt">${title}</div><div class="vs">${sub}</div></div><div class="vv">${val}</div></div>`}
 // v7.0: 10만 테이블 다이나믹·실전 누수 (hand.tableDynamics / hand.liveLeaks)
+// v7.1: 빅팟 턴·리버 콜다운 (hand.calldownSpots)
+function renderCalldown(){
+ const card=$('cdCard');if(!card)return;
+ const sp=[];histAll().filter(h=>h&&Array.isArray(h.calldownSpots)&&handPass(h)&&(!sidFilter||h.sessionId===sidFilter)).forEach(h=>h.calldownSpots.forEach(s=>sp.push(Object.assign({savedAt:h.savedAt},s))));
+ if(!sp.length){card.hidden=true;return}card.hidden=false;
+ const good=s=>s.act==='Raise'?s.best==='Call':s.act===s.best;
+ const row=(name,a)=>{const n=a.length,g=a.filter(good).length,miss=a.filter(s=>s.best==='Call'&&s.act==='Fold').length,over=a.filter(s=>s.best==='Fold'&&s.act!=='Fold').length;return `<tr><td>${name}</td><td>${n}</td><td>${n?Math.round(g/n*100)+'%':'-'}</td><td>${miss}</td><td>${over}</td></tr>`};
+ const K={semi:'상대 세미블러프',bluff:'상대 블러프·약한 패',value:'상대 밸류'};
+ $('cdTable').innerHTML='<tr><th>구분</th><th>결정</th><th>정답률</th><th>놓친 콜다운</th><th>과콜</th></tr>'+row('전체',sp)+row('턴',sp.filter(s=>s.street==='turn'))+row('리버',sp.filter(s=>s.street==='river'))+Object.keys(K).map(k=>row(K[k],sp.filter(s=>s.kind===k))).join('')+row('헤즈업',sp.filter(s=>s.ways<=2));
+ const recent=sp.filter(s=>!good(s)).slice(-5).reverse();
+ $('cdList').innerHTML=recent.length?'최근 틀린 판정: '+recent.map(s=>`<br>· ${String(s.savedAt).slice(5,16).replace('T',' ')} ${s.street==='turn'?'턴':'리버'} ${s.potBB}BB · ${s.opp&&s.opp.name||''} ${s.label} · 승률 ${Math.round(s.eq*100)}% vs 필요 ${Math.round(s.req*100)}% · 내 선택 ${s.act} → ${s.best}`).join(''):'틀린 판정 없음.';
+}
+
 function renderDyn(){
  const card=$('dynCard');if(!card)return;
  const hs=histAll().filter(h=>h&&h.tableDynamics&&handPass(h)&&(!sidFilter||h.sessionId===sidFilter));

@@ -510,7 +510,7 @@ if(typeof module!=='undefined')module.exports.runPokerOSRegressionV622=runPokerO
 // v7.0 (2026-12-01): 10만 현장 v2 — 테이블 구성 템플릿·역할 시그니처·실전 복기 드릴·트레일링 스톱.
 function runPokerOSRegressionV70(D,doc){
   const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
-  ok('버전 7.0',/^7\.0/.test(String(D.version||'')),D.version);
+  ok('버전 7.x',/^7\./.test(String(D.version||'')),D.version);
   let bad=null;
   for(let i=0;i<300;i++){const t=D.v70Template();const c=k=>t.filter(x=>x===k).length;
     if(t.length!==8||c('reg')<2||c('reg')>3||c('call')<2||c('call')>3||c('nit')<1||c('nit')>2||c('lag')>1){bad=t;break}}
@@ -544,3 +544,35 @@ function runPokerOSRegressionV70(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV70=runPokerOSRegressionV70;
+
+// v7.1 (2026-12-02): 빅팟 턴·리버 콜다운 — 상대 실제 패 기준 승률 판정·세미블러프 배럴·콜다운 드릴.
+function runPokerOSRegressionV71(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const V={'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'T':10,'J':11,'Q':12,'K':13,'A':14};
+  const c=x=>({r:x[0],s:x[1],v:V[x[0]]});const cs=a=>a.map(c);
+  ok('v7.1 함수 노출',typeof D.v71Equity==='function'&&typeof D.v71SpotText==='function',null);
+  const e1=D.v71Equity(cs(['A♠','A♦']),cs(['K♠','K♦']),cs(['2♣','5♥','7♦','9♣','J♥']));
+  ok('리버 승률: AA vs KK = 100%',e1===1,e1);
+  const e2=D.v71Equity(cs(['9♠','9♦']),cs(['T♠','8♠']),cs(['9♥','7♣','2♦','Q♠']));
+  ok('턴 승률: 셋 vs 양차 = 36/44',Math.abs(e2-36/44)<1e-9,e2);
+  const e3=D.v71Equity(cs(['A♣','K♣']),cs(['A♦','K♦']),cs(['2♥','7♠','9♣','J♥','4♠']));
+  ok('리버 승률: 같은 패 = 50%',e3===.5,e3);
+  const txt=D.v71SpotText({street:'turn',potBB:14,req:.1,eq:.8,best:'Call',act:'Fold',label:'세미블러프(양차 8아웃)',opp:{name:'편승환',role:'lag'},ways:2});
+  ok('판정 문구: 놓친 콜다운',/놓친 콜다운/.test(txt)&&/80%/.test(txt)&&/10%/.test(txt),txt);
+  const bank=(D.DRILL_BANK&&D.DRILL_BANK.calldown)||[];
+  ok('콜다운 드릴 10문항+',bank.length>=10,bank.length);
+  ok('콜다운 드릴 정답 선택지 안',bank.every(d=>d.o.includes(d.a)),null);
+  const calls=bank.filter(d=>d.a==='Call').length,folds=bank.filter(d=>d.a==='Fold').length;
+  ok('콜·폴드 정답이 섞임(콜 5+, 폴드 3+)',calls>=5&&folds>=3,{calls,folds});
+  ok('콜다운 드릴 중복 없음',new Set(bank.map(d=>d.s)).size===bank.length,null);
+  ok('DEC-92 조건 반영',bank.some(d=>/DEC-92/.test(d.r+d.w)),null);
+  const canon=new Set(((D.POSTFLOP_CANON&&D.POSTFLOP_CANON.rules)||[]).map(r=>r.id)),ids=[...new Set(bank.flatMap(d=>String(d.r).match(/PFX-[A-Z0-9]+/g)||[]))];
+  ok('콜다운 드릴 PFX ID 유효',ids.every(id=>canon.has(id)),ids);
+  const prof=D.trainingProfile&&D.trainingProfile();
+  ok('trainingProfile에 calldown',!!(prof&&prof.drills&&prof.drills.calldown),null);
+  const lag=D.v70ApplyRole({},'lag','riverBluffer');
+  ok('공격형 = semiBarrel 보유',lag.traits.includes('semiBarrel'),lag.traits);
+  if(doc){D.nextDrill('calldown');const title=doc.querySelector('#decisionLab .labTitle');ok('콜다운 드릴 렌더',!!title&&/콜다운/.test(title.textContent),title?title.textContent:null)}
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV71=runPokerOSRegressionV71;
