@@ -623,3 +623,24 @@ function runPokerOSRegressionV73(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV73=runPokerOSRegressionV73;
+
+// v7.4 (2026-12-02): 프리플랍 차트(chart.html) 버튼·오버레이·현재 핸드 문맥.
+function runPokerOSRegressionV74(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const btn=doc&&doc.getElementById('chartBtn');
+  ok('트레이너에 프리플랍 차트 버튼',!!btn,btn&&btn.textContent);
+  const c=D.v74ChartContext&&D.v74ChartContext();
+  ok('문맥 상황값',c&&['open','l1','l23','l4','raise','sb','bb'].includes(c.sit),c);
+  ok('문맥 포지션값',c&&['UTG','MP','HJ','CO','BTN'].includes(c.pos),c);
+  ok('문맥 핸드 코드',c&&(c.hand===''||/^([AKQJT2-9]{2}[so]?)$/.test(c.hand)),c);
+  try{
+    D.v74OpenChart();
+    const ov=doc.getElementById('v74ChartOverlay'),fr=doc.getElementById('v74ChartFrame');
+    ok('오버레이 열림',!!ov&&ov.style.display==='flex',ov&&ov.style.display);
+    ok('iframe이 chart.html을 문맥으로 연다',!!fr&&/chart\.html\?sit=[a-z0-9]+&pos=[A-Z]+&hand=/.test(fr.getAttribute('src')),fr&&fr.getAttribute('src'));
+    D.v74CloseChart();
+    ok('닫기',ov.style.display==='none',ov.style.display);
+  }catch(e){ok('오버레이 동작 오류 없음',false,String(e))}
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV74=runPokerOSRegressionV74;

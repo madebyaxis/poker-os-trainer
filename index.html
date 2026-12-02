@@ -339,6 +339,7 @@ aside.side.stash{display:none!important}
       <div class="field"><label>전략 실험 태그</label><input id="strategyTag" list="strategyTagList" maxlength="24" placeholder="기본" autocomplete="off" style="min-height:42px;border-radius:10px;border:1px solid var(--line);background:#171b18;color:var(--text);padding:9px 12px;width:150px" title="새 세션부터 적용됩니다. 손익 리포트에서 태그별로 따로 볼 수 있습니다. 비우면 기본."><datalist id="strategyTagList"></datalist></div>
       <button class="btn primary" id="start">새 세션</button>
       <button class="btn autoOn" id="autoToggle" type="button">자동 진행 ON</button>
+      <button class="btn" id="chartBtn" type="button" title="정본 v1.1 / 10만 라이브 보정 프리플랍 차트 — 지금 핸드·포지션·상황으로 열림">프리플랍 차트</button>
       <a class="btn" id="liveLink" href="live.html" style="text-decoration:none;display:inline-flex;align-items:center" title="실전 세션 컴패니언: 스택 기록·DEC 규칙 알림·현장 표본 기록">실전 모드</a>
       <button class="btn" id="speedToggle" type="button" title="빠르게: 지금처럼 빠른 진행 · 보통: 상대 액션을 1초 안팎 간격으로 보여주고 내가 폴드해도 빨리감기하지 않음">속도: 빠르게</button>
       <button class="btn" id="soundToggle" type="button" title="칩·액션 효과음 켜기/끄기">🔊 효과음 ON</button><input id="soundVol" type="range" min="0" max="100" step="5" value="60" aria-label="효과음 볼륨" title="효과음 볼륨" style="width:84px;align-self:center">
@@ -7028,6 +7029,38 @@ aiPreflopAction=function(p,tc,sc,k){
 const v73PrevBar=v53RenderLiveBar;
 v53RenderLiveBar=function(){v73PrevBar();try{const el=$('liveBar');if(!el||!v70On())return;const c=v73Calib();el.insertAdjacentHTML('beforeend',c.on?`<span class="lbItem">현장 보정 <b>${c.n}핸드</b></span>`:(c.n?`<span class="lbItem">현장 표본 ${c.n}/${V73_MIN}</span>`:''))}catch(e){}};
 Object.assign(PokerOSDebug,{version:'7.3-candidate',patch:'7.3-candidate-20261202-live-companion-calib',v73Calib,V73_BASE,V73_MIN,aiPreflopAction});
+
+// ===== Patch 2026-12-02 v7.4: 프리플랍 차트(chart.html) — 지금 핸드·포지션·상황으로 열기 =====
+function v74ChartContext(){
+ const out={sit:'l23',pos:'CO',hand:''};
+ try{
+  if(!S||!S.players||S.hero==null)return out;
+  const hero=S.players[S.hero];if(hero&&hero.hole&&hero.hole.length===2)out.hand=holeCode(hero.hole);
+  const ps=pos(S.hero),pf=(S.publicActionHistory||[]).filter(a=>a.street==='preflop'&&a.seat!==S.hero);
+  const ri=pf.findIndex(a=>!['Fold','Check','Call'].includes(a.semantic)),raised=ri>=0;
+  const limpers=(raised?pf.slice(0,ri):pf).filter(a=>a.semantic==='Call').length;
+  if(ps==='BB')out.sit=raised?'bb':(limpers>=4?'l4':limpers>=2?'l23':limpers===1?'l1':'bb');
+  else if(ps==='SB')out.sit=raised?'raise':'sb';
+  else out.sit=raised?'raise':limpers>=4?'l4':limpers>=2?'l23':limpers===1?'l1':'open';
+  out.pos={UTG:'UTG','UTG+1':'UTG','UTG+2':'UTG',MP:'MP',HJ:'HJ',CO:'CO',BTN:'BTN',SB:'BTN',BB:'BTN'}[ps]||'CO';
+ }catch(e){}
+ return out;
+}
+function v74CloseChart(){const ov=$('v74ChartOverlay');if(ov)ov.style.display='none'}
+function v74OpenChart(){
+ const c=v74ChartContext(),url=`chart.html?sit=${encodeURIComponent(c.sit)}&pos=${encodeURIComponent(c.pos)}&hand=${encodeURIComponent(c.hand)}`;
+ let ov=$('v74ChartOverlay');
+ if(!ov){ov=document.createElement('div');ov.id='v74ChartOverlay';ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#000b;display:flex;align-items:stretch;justify-content:center';
+  ov.innerHTML='<div style="position:relative;width:min(560px,100%);height:100%;background:#0e100f;border-left:1px solid #363b36;border-right:1px solid #363b36"><iframe id="v74ChartFrame" title="프리플랍 차트" style="width:100%;height:100%;border:0"></iframe></div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click',e=>{if(e.target===ov)ov.style.display='none'});
+ }
+ $('v74ChartFrame').src=url;ov.style.display='flex';
+}
+window.addEventListener('message',e=>{if(e&&e.data&&e.data.type==='pokeros-chart-close'){const ov=$('v74ChartOverlay');if(ov)ov.style.display='none'}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const ov=$('v74ChartOverlay');if(ov&&ov.style.display!=='none')ov.style.display='none'}});
+$('chartBtn').addEventListener('click',v74OpenChart);
+Object.assign(PokerOSDebug,{version:'7.4-candidate',patch:'7.4-candidate-20261202-preflop-chart',v74ChartContext,v74OpenChart,v74CloseChart});
 
 })();
 </script>

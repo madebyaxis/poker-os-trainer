@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Poker OS · 10만 프리플랍 차트</title>
+<style>
+:root{--bg:#0e100f;--panel:#171a18;--panel2:#202420;--line:#363b36;--text:#f5f5f2;--muted:#a9b0aa;--gold:#e2c77e}
+*{box-sizing:border-box}
+body{margin:0;background:#0e100f;color:var(--text);font-family:Inter,system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{max-width:560px;margin:auto;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+header h1{font-size:17px;margin:0}header a{color:var(--muted);font-size:13px;text-decoration:none;margin-left:10px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.bar button{font-size:13px;padding:7px 10px;min-height:38px;border-radius:10px;border:1px solid var(--line);background:#171b18}
+.bar button.on{background:var(--gold);color:#16140f;border-color:var(--gold);font-weight:800}
+.ver button.on{background:#2c5a86;border-color:#5b8fc0;color:#fff}
+.pg{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin:8px 0}
+.pc{position:relative;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border-radius:3px;line-height:1;letter-spacing:-.03em;cursor:pointer;user-select:none}
+.pc.sel{outline:2px solid #fff;outline-offset:-1px}
+.pc.diff:after{content:'';position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;background:#f2a600}
+.pc.me{outline:3px solid var(--gold);outline-offset:-2px}
+.info{font-size:13px;color:var(--muted);min-height:40px;line-height:1.5}
+.info b{color:var(--text)}
+.lg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:12px;color:var(--muted)}
+.lg span{display:flex;align-items:center;gap:6px}.sw{width:12px;height:12px;border-radius:2px;flex:none;border:1px solid #ffffff22}
+.notes{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.notes li{margin-bottom:3px}
+</style>
+</head>
+<body>
+<div class="app">
+ <header><h1>10만 프리플랍 차트</h1><div><a href="index.html" id="backTrainer">트레이너</a><a href="live.html">실전 모드</a></div></header>
+ <div class="bar ver" id="ver"></div>
+ <div class="bar" id="sc"></div>
+ <div class="bar" id="ps"></div>
+ <div class="info" id="info"></div>
+ <div class="pg" id="grid"></div>
+ <div class="lg" id="lg"></div>
+ <ul class="notes" id="notes"></ul>
+</div>
+<script>
+(function(){
+'use strict';
+// 정본: Notion "강원랜드 10만 리밋 홀덤 전략 v1.1" §1~4(Active) + DEC-89(SB 약한 오프수트 림프 완성 금지, 2026-11-25 확정).
+// 라이브 보정(검증 후보, 정본 변경 아님): Founder 11-14 개인 가이드라인(오프수트 AJo+·KQo 마지노선, 수딧 커넥터 T9s·98s·87s·T8s·97s,
+//  레이즈+참여자 있으면 SC·애매한 미들 페어 폴드, 수딧 Ax 오버림프), Pool Notes 2026-12-01(레이즈=강한 레인지, 콜링 계열 2~3명),
+//  11-14 세션 체크리스트(약한 림프 테이블에서 AJo·KQo는 레이즈 아니면 폴드), 11-20 BB 방어 계산(참여자 있으면 오프수트 AQo+·KQo+).
+const R='AKQJT98765432'.split(''),RI=r=>R.indexOf(r);
+function ex(toks){const s=new Set();for(const t0 of toks||[]){let t=t0;
+ if(t==='AK'){s.add('AKs');s.add('AKo');continue}
+ const m=t.match(/^(\w\w)(s|o)?-(\w\w)(s|o)?$/);
+ if(m){const a=m[1],b=m[3],sf=m[2]||'';if(a[0]===a[1]){for(let i=RI(a[0]);i<=RI(b[0]);i++)s.add(R[i]+R[i])}else{for(let i=RI(a[1]);i<=RI(b[1]);i++)s.add(a[0]+R[i]+sf)}continue}
+ const plus=t.endsWith('+');if(plus)t=t.slice(0,-1);
+ if(t[0]===t[1]){if(plus){for(let i=0;i<=RI(t[0]);i++)s.add(R[i]+R[i])}else s.add(t);continue}
+ const sf=t[2]||'';if(plus){for(let i=RI(t[0])+1;i<=RI(t[1]);i++)s.add(t[0]+R[i]+sf)}else s.add(t)}
+ return s}
+const POS=['UTG','MP','HJ','CO','BTN'];
+const isLate=p=>p==='HJ'||p==='CO'||p==='BTN',isLP=p=>p==='CO'||p==='BTN';
+// 각 상황: R(레이즈/3벳) C(조건부 레이즈·조건부 3벳) L(콜·오버림프·컴플릿) X(조건부 콜·림프) — 앞 칸이 우선.
+const CANON={
+ open:p=>({UTG:{R:['77+','ATs+','AJo+','KQs','KJs','QJs'],C:['66','A9s','KQo']},
+  MP:{R:['55+','A8s+','ATo+','KTs+','KJo+','QTs+','QJo','JTs']},
+  HJ:{R:['55+','A7s+','ATo+','K9s+','KJo+','QTs+','QJo','J9s+','T9s','98s']},
+  CO:{R:['44+','A5s+','A9o+','K9s+','KTo+','Q9s+','QTo+','J9s+','JTo','T9s','98s']},
+  BTN:{R:['33+','A2s+','A8o+','K8s+','KTo+','Q9s+','QTo+','J9s+','JTo','T8s+','98s','87s']}}[p]),
+ l1:p=>({R:['88+','AJs+','AQo+','KQs'],C:isLate(p)?['77','ATs','AJo','KJs','KQo','QJs']:[],L:['22-77','A2s-ATs','KTs','KJs','QTs+','JTs','T9s','98s'],X:isLP(p)?['87s','76s']:[]}),
+ l23:p=>({R:['TT+','AQs+','AQo+','AK','KQs'],C:['99','AJs'],L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s'],X:isLP(p)?['87s','76s','65s']:[]}),
+ l4:p=>({R:['JJ+','AK','AQs+'],C:['TT','AQo'],L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s'],X:['87s','76s']}),
+ raise:()=>({R:['QQ+','AK'],C:['JJ','AQs'],L:['TT'],X:['77-99','AJs','KQs']}),
+ sb:()=>({R:['JJ+','AK','AQs+'],C:['TT','AQo'],L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s','87s'],X:['76s','65s']}),
+ bb:()=>({R:['QQ+','AK'],L:['22+','A2s+','K9s+','Q9s+','J9s+','T8s+','98s','87s','76s','65s','ATo+','KJo+','QJo']})
+};
+const LIVE={
+ open:p=>({UTG:{R:['88+','ATs+','AJo+','KQs','KJs','QJs'],C:['77','A9s','KQo']},
+  MP:{R:['55+','A8s+','AJo+','KQo','KTs+','QTs+','JTs'],C:['ATo']},
+  HJ:{R:['55+','A7s+','AJo+','KQo','K9s+','QTs+','J9s+','T9s','98s'],C:['ATo','KJo']},
+  CO:{R:['44+','A5s+','AJo+','KQo','K9s+','Q9s+','J9s+','T9s','T8s','98s','87s'],C:['ATo','KJo']},
+  BTN:{R:['33+','A2s+','AJo+','KQo','K8s+','Q9s+','J9s+','T8s+','98s','97s','87s'],C:['ATo','A9o','KJo','QJo']}}[p]),
+ l1:p=>({R:['88+','AJs+','AQo+','KQs'],C:isLate(p)?['77','ATs','AJo','KJs','KQo','QJs']:[],L:['22-77','A2s-ATs','KTs','KJs','QTs+','JTs','T9s','98s'],X:isLP(p)?['87s','T8s','97s']:[]}),
+ l23:p=>({R:['TT+','AQs+','AQo+','AK','KQs'],C:['99','AJs'].concat(isLate(p)?['AJo','KQo']:[]),L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s'],X:isLP(p)?['87s','T8s','97s']:[]}),
+ l4:p=>({R:['JJ+','AK','AQs+'],C:['TT','AQo'],L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s','87s'],X:['T8s','97s']}),
+ raise:()=>({R:['QQ+','AK'],C:['JJ','AQs'],L:['TT'],X:['77-99','AJs','KQs']}),
+ sb:()=>({R:['JJ+','AK','AQs+'],C:['TT','AQo'],L:['22-99','A2s-AJs','KTs+','QTs+','JTs','T9s','98s','87s'],X:['T8s','97s']}),
+ bb:()=>({R:['QQ+','AK'],L:['22+','A2s+','K9s+','Q9s+','J9s+','T8s+','98s','97s','87s','76s','65s','AJo+','KQo'],C:['ATo','KJo','QJo']})
+};
+const SC=[['open','오픈'],['l1','림퍼 1'],['l23','림퍼 2~3'],['l4','림퍼 4+'],['raise','레이즈 직면'],['sb','SB 컴플릿'],['bb','BB 방어']];
+const NOPOS={raise:1,sb:1,bb:1};
+const LAB={
+ open:['레이즈','조건부 레이즈','',''],
+ l1:['밸류 레이즈','조건부 레이즈(HJ·CO·BTN)','오버림프','LP 오버림프'],
+ l23:['레이즈','조건부 레이즈(레이즈 아니면 폴드)','오버림프','CO·BTN 오버림프'],
+ l4:['레이즈','조건부 레이즈','오버림프','조건부 오버림프'],
+ raise:['3벳·캡','콜(루즈 레이저면 3벳)','콜','조건부 콜'],
+ sb:['레이즈','조건부 레이즈','컴플릿','조건부 컴플릿'],
+ bb:['3벳','조건부 콜','방어 콜','']
+};
+const NOTE={
+ open:'앞에 아무도 없을 때 · 오픈 림프 0% · 10만은 대부분 림프가 먼저 나와 이 상황은 드뭅니다',
+ l1:'림퍼 1명 · 작은 페어 오버림프는 자동이 아님(EP·OOP이거나 뒤 캡이 잦으면 하단 축소)',
+ l23:'림퍼 2~3명(10만 평균) · 오프수트는 오버림프 없음 — 레이즈 아니면 폴드',
+ l4:'림퍼 4명+ · 투기 핸드 가치↑, 오프수트 브로드웨이는 지배 위험으로 폴드',
+ raise:'앞에 레이즈 · 조건부 콜 = 레이저가 늦은 자리 + 림퍼 2명+ + 내가 포지션. 앞자리 레이저면 폴드',
+ sb:'SB, 앞에 림프만 · DEC-89: 약한 오프수트(Ax·Kx 등) 림프 완성 금지, 레이즈 아니면 폴드',
+ bb:'BB, 레이즈 직면(멀티웨이) · 1BB만 더 내면 되지만 레이저는 강한 레인지(Pool Notes)'
+};
+const LIVE_NOTES={
+ open:['정본 대비: 오프수트 마지노선 AJo+·KQo(11-14 가이드). ATo·KJo·QJo는 조건부(뒤가 니트·패시브일 때), KTo·QTo·JTo·A9o(CO) 제외','UTG 77은 조건부(8페어+ 기본 레이즈, 11-14 가이드)','수딧 커넥터는 T9s·98s·87s·T8s·97s만(11-14 가이드)'],
+ l1:['정본 대비: LP 추가 수딧은 76s 대신 T8s·97s(11-14 가이드)'],
+ l23:['정본 대비: AJo·KQo는 늦은 자리에서 레이즈 아니면 폴드(11-14 체크리스트: 약한 림프 테이블은 레이즈 쪽). 앞자리면 폴드','76s·65s 대신 T8s·97s'],
+ l4:['정본 대비: 87s를 기본 오버림프로, T8s·97s를 조건부로(정본에 4명+ 목록이 구체적이지 않아 2~3명 표를 기준으로 해석)'],
+ raise:['정본과 같음. 11-14 가이드 "레이즈+참여자 있으면 SC·애매한 미들 페어 폴드"에 따라 조건부 콜은 세 조건이 모두 맞을 때만'],
+ sb:['정본(§4 SB)+DEC-89. 76s·65s 대신 T8s·97s(11-14 가이드)'],
+ bb:['정본 대비: 오프수트는 AJo+·KQo만 기본 방어, ATo·KJo·QJo는 레이저가 BTN이거나 헤즈업일 때만(11-20 BB 방어 계산 · Pool: 레이즈=강한 레인지)','97s 추가']
+};
+const COL={R:['#0C447C','#E6F1FB'],C:['#85B7EB','#042C53'],L:['#0F6E56','#E1F5EE'],X:['#9FE1CB','#085041'],F:['#262a27','#7d847e']};
+const q=new URLSearchParams(location.search);
+let ver=q.get('v')==='canon'?'canon':'live',sc=SC.some(s=>s[0]===q.get('sit'))?q.get('sit'):'l23',ps=POS.includes(q.get('pos'))?q.get('pos'):'CO';
+const myHand=(q.get('hand')||'').trim();
+if(window.parent!==window){const lv=document.querySelector('header a[href="live.html"]');if(lv)lv.style.display='none';document.getElementById('backTrainer').textContent='닫기';document.getElementById('backTrainer').style.cssText='display:inline-block;min-height:36px;line-height:36px;padding:0 14px;border:1px solid #363b36;border-radius:10px;background:#171b18;color:#f5f5f2;text-decoration:none';document.getElementById('backTrainer').onclick=e=>{e.preventDefault();try{window.parent.postMessage({type:'pokeros-chart-close'},'*')}catch(_){}}}
+function cats(book,s,p){const sp=book[s](p)||{};const sets={R:ex(sp.R),C:ex(sp.C),L:ex(sp.L),X:ex(sp.X)};return code=>sets.R.has(code)?'R':sets.C.has(code)?'C':sets.L.has(code)?'L':sets.X.has(code)?'X':'F'}
+function labOf(s,k){return k==='F'?'폴드':LAB[s]['RCLX'.indexOf(k)]||'-'}
+function draw(){
+ document.getElementById('ver').innerHTML=[['live','라이브 보정(10만 현장)'],['canon','정본 v1.1']].map(([k,t])=>`<button data-v="${k}" class="${k===ver?'on':''}">${t}</button>`).join('');
+ document.getElementById('sc').innerHTML=SC.map(([k,t])=>`<button data-k="${k}" class="${k===sc?'on':''}">${t}</button>`).join('');
+ document.getElementById('ps').innerHTML=NOPOS[sc]?'':POS.map(p=>`<button data-p="${p}" class="${p===ps?'on':''}">${p==='UTG'?'UTG~UTG+2':p}</button>`).join('');
+ const cur=cats(ver==='live'?LIVE:CANON,sc,ps),oth=cats(ver==='live'?CANON:LIVE,sc,ps),cnt={R:0,C:0,L:0,X:0,F:0},g=document.getElementById('grid');g.innerHTML='';let nd=0;
+ for(let i=0;i<13;i++)for(let j=0;j<13;j++){const code=i===j?R[i]+R[j]:i<j?R[i]+R[j]+'s':R[j]+R[i]+'o',n=i===j?6:i<j?4:12,k=cur(code),k2=oth(code);cnt[k]+=n;
+  const d=document.createElement('div');d.className='pc'+(k!==k2?' diff':'')+(code===myHand?' me':'');if(k!==k2)nd++;d.textContent=code.slice(0,2);d.style.background=COL[k][0];d.style.color=COL[k][1];
+  d.onclick=()=>{document.querySelectorAll('.pc.sel').forEach(x=>x.classList.remove('sel'));d.classList.add('sel');show(code,k,k2)};g.appendChild(d)}
+ const P=x=>Math.round(x/1326*1000)/10;
+ document.getElementById('lg').innerHTML=['R','C','L','X','F'].filter(k=>k==='F'||labOf(sc,k)!=='-'||cnt[k]>0).map(k=>`<span><span class="sw" style="background:${COL[k][0]}"></span>${labOf(sc,k)} ${P(cnt[k])}%</span>`).join('')+`<span><span class="sw" style="background:#f2a600;border-radius:50%"></span>${ver==='live'?'정본과 다른 칸':'라이브 보정과 다른 칸'} ${nd}개</span>`;
+ const base=NOTE[sc]+` · 참가 ${P(cnt.R+cnt.C+cnt.L+cnt.X)}%`;
+ if(myHand){const k=cur(myHand);show(myHand,k,oth(myHand),base)}else document.getElementById('info').innerHTML=base;
+ document.getElementById('notes').innerHTML=(ver==='live'?LIVE_NOTES[sc].map(t=>`<li>${t}</li>`).join('')+'<li>라이브 보정은 검증 후보입니다(정본 변경 아님). 실전 모드 현장 표본으로 확인합니다.</li>':'<li>Notion 강원랜드 10만 리밋 홀덤 전략 v1.1 §1~4(Active) + DEC-89.</li><li>신뢰도: 정본 문서 Confidence Low — 실전 기록 검증 전.</li>');
+}
+function show(code,k,k2,prefix){const other=ver==='live'?'정본':'라이브 보정';document.getElementById('info').innerHTML=(prefix?prefix+'<br>':'')+`<b>${code}</b>${code===myHand?' (내 핸드)':''} · <b>${labOf(sc,k)}</b>${k!==k2?` · ${other}: ${labOf(sc,k2)}`:''}`}
+document.getElementById('ver').onclick=e=>{const b=e.target.closest('button');if(b){ver=b.dataset.v;draw()}};
+document.getElementById('sc').onclick=e=>{const b=e.target.closest('button');if(b){sc=b.dataset.k;draw()}};
+document.getElementById('ps').onclick=e=>{const b=e.target.closest('button');if(b){ps=b.dataset.p;draw()}};
+window.PokerChart={CANON,LIVE,ex,cats,get state(){return {ver,sc,ps,myHand}}};
+draw();
+})();
+</script>
+</body>
+</html>
