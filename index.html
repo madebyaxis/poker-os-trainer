@@ -322,7 +322,7 @@ aside.side.stash{display:none!important}
  .table .center .pot{font-size:13px;padding:4px 11px}
 }
 </style>
-<script src="sync.js?v=20261126b"></script>  <!-- Poker OS 클라우드 동기화(Google Apps Script + Drive JSON). 로컬 전용으로 쓰려면 sync.js의 endpoint를 비우면 됩니다. -->
+<script src="sync.js?v=20261202"></script>  <!-- Poker OS 클라우드 동기화(Google Apps Script + Drive JSON). 로컬 전용으로 쓰려면 sync.js의 endpoint를 비우면 됩니다. -->
 </head>
 <body>
 <div class="app">
@@ -339,6 +339,7 @@ aside.side.stash{display:none!important}
       <div class="field"><label>전략 실험 태그</label><input id="strategyTag" list="strategyTagList" maxlength="24" placeholder="기본" autocomplete="off" style="min-height:42px;border-radius:10px;border:1px solid var(--line);background:#171b18;color:var(--text);padding:9px 12px;width:150px" title="새 세션부터 적용됩니다. 손익 리포트에서 태그별로 따로 볼 수 있습니다. 비우면 기본."><datalist id="strategyTagList"></datalist></div>
       <button class="btn primary" id="start">새 세션</button>
       <button class="btn autoOn" id="autoToggle" type="button">자동 진행 ON</button>
+      <a class="btn" id="liveLink" href="live.html" style="text-decoration:none;display:inline-flex;align-items:center" title="실전 세션 컴패니언: 스택 기록·DEC 규칙 알림·현장 표본 기록">실전 모드</a>
       <button class="btn" id="speedToggle" type="button" title="빠르게: 지금처럼 빠른 진행 · 보통: 상대 액션을 1초 안팎 간격으로 보여주고 내가 폴드해도 빨리감기하지 않음">속도: 빠르게</button>
       <button class="btn" id="soundToggle" type="button" title="칩·액션 효과음 켜기/끄기">🔊 효과음 ON</button><input id="soundVol" type="range" min="0" max="100" step="5" value="60" aria-label="효과음 볼륨" title="효과음 볼륨" style="width:84px;align-self:center">
       <button class="btn rebuyBtn" id="rebuyHero" type="button" disabled>리바인</button>
@@ -6983,6 +6984,50 @@ v72SetSpeed(v72Speed);
 const v72PrevSetFast=PokerOSDebug.setFast;
 Object.assign(PokerOSDebug,{version:'7.2-candidate',patch:'7.2-candidate-20261202-speed',v72SetSpeed,v72GetSpeed:()=>v72Speed,v694Delay,scheduleNextHand,act,
  setFast:x=>{if(S)S.v72ForcedFast=!!x;return v72PrevSetFast?v72PrevSetFast(x):(S&&(S.fastForward=!!x))}});
+
+// ===== Patch 2026-12-02 v7.3: 현장 표본 보정(live.html 기록기 → 트레이너 10만 현장 상대) =====
+// live.html의 현장 표본(poker_os_field_sample_v1)이 10만 150핸드 이상 쌓이면, 트레이너 10만 현장 v2의 측정값(V73_BASE, v7.0 히어로 폴드 고정 180핸드)과의
+// 비율로 상대의 림프·레이즈·레이즈 콜 빈도를 맞춘다. 각 비율은 0.6~1.6으로 제한하고, 표본이 적으면 쓰지 않는다(진술보다 실측 우선, 단 과적합 방지).
+const V73_FIELD_KEY='poker_os_field_sample_v1',V73_MIN=150;
+const V73_BASE={limpers:2.55,raised:.38,callers:3.10,flop:4.16};
+function v73Calib(force){
+ if(!force&&S&&S.v73&&S.v73.at===S.hand)return S.v73;
+ let out={on:false,n:0};
+ try{
+  const F=JSON.parse(localStorage.getItem(V73_FIELD_KEY)||'null');const hs=(F&&Array.isArray(F.hands)?F.hands:[]).filter(h=>h&&h.lim==='10만');
+  out.n=hs.length;
+  if(hs.length>=V73_MIN&&!(F.calib&&F.calib.on===false)){
+   const n=hs.length,rz=hs.filter(h=>h.raise>0),fl=hs.filter(h=>h.flop>=2),cl=x=>Math.max(.6,Math.min(1.6,x));
+   const real={limpers:hs.reduce((a,h)=>a+(+h.limpers||0),0)/n,raised:rz.length/n,callers:rz.length?rz.reduce((a,h)=>a+(+h.callers||0),0)/rz.length:V73_BASE.callers,flop:fl.length?fl.reduce((a,h)=>a+(+h.flop||0),0)/fl.length:V73_BASE.flop};
+   out={on:true,n,real,k:{limp:cl(real.limpers/V73_BASE.limpers),raise:cl(real.raised/V73_BASE.raised),call:cl(real.callers/V73_BASE.callers)}};
+  }
+ }catch(e){}
+ if(S)S.v73=Object.assign(out,{at:S.hand});
+ return out;
+}
+const v73PrevPF=aiPreflopAction;
+aiPreflopAction=function(p,tc,sc,k){
+ let r=v73PrevPF(p,tc,sc,k);
+ try{
+  if(!v70On()||!p||p.seat===S.hero||v70Has(p,'nitGramps'))return r;
+  const c=v73Calib();if(!c.on)return r;
+  const code=holeCode(p.hole),tier=pfTier(code),facing=preflopFacing(),open=facing==='Unopened'||facing==='Limpers',R=Math.random,canRaise=S.currentBet<cap()&&p.stack>tc,noMoney=tc<=0;
+  const K=c.k,tag=t=>{p.auditIntent={tag:'v73-'+t,reason:'현장 표본 '+c.n+'핸드'}};
+  if(open){
+   if(K.limp>1&&r==='fold'&&tier<=6&&tc<=step()&&R()<Math.min(.8,(K.limp-1)*1.6)){tag('limp+');return noMoney?'check':'call'}
+   if(K.limp<1&&r==='call'&&!noMoney&&tier>=4&&R()<Math.min(.7,(1-K.limp)*1.5)){tag('limp-');return 'fold'}
+   if(K.raise>1&&r!=='raise'&&r!=='fold'&&tier<=4&&canRaise&&R()<Math.min(.45,(K.raise-1)*1.0)){tag('raise+');return 'raise'}
+   if(K.raise<1&&r==='raise'&&tier>=2&&R()<Math.min(.7,(1-K.raise)*1.5)){tag('raise-');return noMoney?'check':'call'}
+  }else if(facing==='Raised'){
+   if(K.call>1&&r==='fold'&&tier<=6&&R()<Math.min(.85,(K.call-1)*1.8)){tag('call+');return 'call'}
+   if(K.call<1&&r==='call'&&tier>=3&&!((p.streetBet||0)>0&&v70Has(p,'sticky'))&&R()<Math.min(.7,(1-K.call)*1.5)){tag('call-');return 'fold'}
+  }
+ }catch(e){console.error('v73',e)}
+ return r;
+};
+const v73PrevBar=v53RenderLiveBar;
+v53RenderLiveBar=function(){v73PrevBar();try{const el=$('liveBar');if(!el||!v70On())return;const c=v73Calib();el.insertAdjacentHTML('beforeend',c.on?`<span class="lbItem">현장 보정 <b>${c.n}핸드</b></span>`:(c.n?`<span class="lbItem">현장 표본 ${c.n}/${V73_MIN}</span>`:''))}catch(e){}};
+Object.assign(PokerOSDebug,{version:'7.3-candidate',patch:'7.3-candidate-20261202-live-companion-calib',v73Calib,V73_BASE,V73_MIN,aiPreflopAction});
 
 })();
 </script>

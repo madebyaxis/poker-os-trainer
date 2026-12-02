@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Poker OS 실전 모드 · 세션 컴패니언</title>
+<style>
+:root{--bg:#0e100f;--panel:#171a18;--panel2:#202420;--line:#363b36;--text:#f5f5f2;--muted:#a9b0aa;--gold:#e2c77e;--red:#d96e67;--green:#8fc79b;--yellow:#e8c95a}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#0b0d0c,#141815);color:var(--text);font-family:Inter,system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{max-width:640px;margin:auto;padding:14px 12px 90px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+header h1{font-size:18px;margin:0}header .links a{color:var(--muted);font-size:13px;margin-left:10px;text-decoration:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px}.note{font-size:12px;color:var(--muted);line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.f{display:grid;gap:4px;font-size:12px;color:var(--muted);flex:1;min-width:120px}
+input,select,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#101311;padding:8px 10px;width:100%}
+textarea{min-height:60px}
+.btn{min-height:46px;border-radius:12px;border:1px solid var(--line);background:#1d221e;padding:10px 14px;font-weight:700;cursor:pointer}
+.btn.primary{background:var(--gold);color:#16140f;border-color:var(--gold)}.btn.danger{border-color:#7b3a35;background:#2a1715}
+.btn:disabled{opacity:.35}
+.big{font-size:34px;font-weight:900;letter-spacing:-.02em}.pos{color:var(--green)}.neg{color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kpi{background:var(--panel2);border-radius:10px;padding:8px}.kpi b{display:block;font-size:16px}.kpi span{font-size:11px;color:var(--muted)}
+.alerts{display:grid;gap:8px;margin-bottom:12px}
+.alert{border-radius:14px;padding:12px 14px;font-weight:700;line-height:1.45;border:1px solid}
+.alert.stop{background:#3a1512;border-color:var(--red)}.alert.warn{background:#3a3112;border-color:var(--yellow)}.alert.info{background:#152a1d;border-color:#3f6b4c;font-weight:600}
+.alert small{display:block;font-weight:500;color:var(--muted);margin-top:4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.seg button{min-width:46px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#101311;font-weight:800;cursor:pointer}
+.seg button.on{background:var(--gold);color:#16140f;border-color:var(--gold)}
+.seg button:disabled{opacity:.3}
+.lbl{font-size:12px;color:var(--muted);margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #262b27;text-align:left}th{color:var(--muted);font-weight:600}
+td.r,th.r{text-align:right}
+.log{max-height:220px;overflow:auto}
+pre{white-space:pre-wrap;background:#101311;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5}
+.sticky{position:fixed;left:0;right:0;bottom:0;background:#0e100fee;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));backdrop-filter:blur(6px)}
+.sticky .in{max-width:640px;margin:auto;display:flex;gap:8px}
+.sticky input{flex:1;font-size:18px;font-weight:800}
+</style>
+</head>
+<body>
+<div class="app">
+ <header><h1>실전 모드</h1><div class="links"><a href="index.html">트레이너</a><a href="report.html">리포트</a></div></header>
+ <div id="alerts" class="alerts"></div>
+
+ <section id="setup" class="card" hidden>
+  <h2>세션 시작</h2>
+  <div class="row">
+   <label class="f">테이블<select id="sLim"><option value="10만">10만 (BB 5,000)</option><option value="30만">30만 (BB 20,000)</option></select></label>
+   <label class="f">원정 일차<select id="sDay"><option value="1">1일차</option><option value="2">2일차</option></select></label>
+  </div>
+  <div class="row" style="margin-top:8px">
+   <label class="f">시작 스택(원 · 만원 단위도 됨: 50 → 50만)<input id="sStack" inputmode="decimal" placeholder="500000"></label>
+   <label class="f">시작 시각<input id="sTime" type="time"></label>
+  </div>
+  <div id="ruleText" class="note" style="margin-top:10px"></div>
+  <div class="row" style="margin-top:10px"><button class="btn primary" id="startBtn" style="flex:1">세션 시작</button></div>
+ </section>
+
+ <section id="active" hidden>
+  <div class="card">
+   <div class="row" style="justify-content:space-between"><div><div class="lbl" id="aHead"></div><div class="big" id="aPL"></div><div class="note" id="aPLsub"></div></div><div style="text-align:right"><div class="lbl">경과</div><div style="font-size:22px;font-weight:900" id="aTime"></div><div class="note" id="aClock"></div></div></div>
+   <div class="kpis">
+    <div class="kpi"><span>피크</span><b id="kPeak"></b></div>
+    <div class="kpi"><span>최저</span><b id="kTrough"></b></div>
+    <div class="kpi"><span>피크 대비</span><b id="kOff"></b></div>
+   </div>
+   <div class="note" id="aLines" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+   <h2>스택 기록</h2>
+   <div class="note">30분마다 테이블 위 칩(+주머니 현금 포함 총액)을 적습니다. 리바인은 손실이 아니라 투입으로 따로 기록합니다(손익 = 스택 − 총 투입).</div>
+   <div class="row" style="margin-top:8px"><label class="f">리바인 금액<input id="rbAmt" inputmode="decimal" placeholder="200000"></label><button class="btn" id="rbBtn">리바인 기록</button></div>
+   <div class="log" style="margin-top:10px"><table id="stackLog"></table></div>
+  </div>
+
+  <div class="card" id="fieldCard">
+   <h2>현장 표본 기록 <span class="note" id="fCount"></span></h2>
+   <div class="note">내가 폴드한 핸드만 눌러도 됩니다. 림퍼 → 플랍 인원 → 저장, 세 번이면 끝. 레이즈·쇼다운은 있었을 때만.</div>
+   <div class="lbl" style="margin-top:8px">림퍼 수(첫 레이즈 전 콜, SB 컴플릿 포함)</div><div class="seg" id="gLimp"></div>
+   <div class="lbl">프리플랍 레이즈</div><div class="seg" id="gRaise"></div>
+   <div class="lbl">레이즈 뒤 콜러 수</div><div class="seg" id="gCall"></div>
+   <div class="lbl">플랍 보는 인원</div><div class="seg" id="gFlop"></div>
+   <div class="lbl">쇼다운</div><div class="seg" id="gSd"></div>
+   <input id="fNote" placeholder="공개 패·특이 액션 메모(선택) 예: 7번 J5o 림프콜 쇼다운">
+   <div class="row" style="margin-top:8px"><button class="btn primary" id="fSave" style="flex:1">핸드 저장</button><button class="btn" id="fUndo">되돌리기</button></div>
+   <div style="margin-top:10px"><table id="fStats"></table></div>
+   <div class="note" id="fCalib" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+   <h2>세션 종료</h2>
+   <div class="row"><button class="btn danger" id="endBtn" style="flex:1">세션 종료·요약</button><button class="btn" id="notifBtn">알림 허용</button></div>
+   <div class="note" style="margin-top:8px">알림은 이 페이지가 열려 있을 때만 울립니다(브라우저 제한). 폰 화면을 끄면 다음에 열 때 밀린 알림을 한꺼번에 보여줍니다.</div>
+  </div>
+ </section>
+
+ <section id="summary" class="card" hidden>
+  <h2>세션 요약</h2>
+  <pre id="sumText"></pre>
+  <div class="row"><button class="btn primary" id="copyBtn" style="flex:1">요약 복사(Session DB 기록용)</button><button class="btn" id="newBtn">새 세션</button></div>
+  <div class="note" style="margin-top:8px">손익 곡선은 리포트의 "실전" 기록으로 자동 저장했습니다.</div>
+ </section>
+
+ <section class="card" id="histCard" hidden>
+  <h2>지난 실전 세션</h2>
+  <table id="histTable"></table>
+ </section>
+</div>
+<div class="sticky" id="stickyBar" hidden><div class="in"><input id="stackIn" inputmode="decimal" placeholder="현재 스택(원 또는 만원)"><button class="btn primary" id="stackBtn">기록</button></div></div>
+
+<script src="sync.js?v=20261202"></script>
+<script>
+(function(){
+'use strict';
+const LIVE_KEY='poker_os_live_v1',FIELD_KEY='poker_os_field_sample_v1',REAL_KEY='poker_os_real_sessions_v1';
+// 규칙 근거: DEC-81(세션 10시간·01:00 마감·손실 -20만·수익 스톱) · DEC-88(+30만 후 1~2바퀴) · DEC-96(피크 +10만 후 피크 대비 -6.5만 즉시 종료, 원정 2일차도 10시간)
+//  · 11-29 회장님 메모(새벽 잔여 칩 바이인 10% 미만이면 리바인 없이 환전). 30만은 상시 기준이 없어 DEC-93(11-27 1회용) 값을 기본으로 둔다(DEC-94: 당분간 10만 고정).
+const RULES={
+ '10만':{bb:5000,loss:-200000,review:250000,win:300000,trailArm:100000,trail:65000,maxH:10,src:'DEC-81·88·96'},
+ '30만':{bb:20000,loss:-800000,review:500000,win:700000,trailArm:400000,trail:260000,maxH:4,src:'DEC-93(1회용 기준 · 상시 기준 없음, DEC-94 10만 고정 중)'}
+};
+// 트레이너 10만 현장 v2 모델 측정값(v7.0, 히어로 폴드 고정 180핸드) — 현장 표본과 비교 기준
+const MODEL={limpers:2.55,raised:.38,callers:3.10,flop:4.16,sd:.60};
+const CALIB_MIN=150;
+const $=id=>document.getElementById(id);
+const won=n=>(n<0?'−':n>0?'+':'')+Math.abs(Math.round(n)).toLocaleString('ko-KR')+'원';
+const man=n=>(n<0?'−':n>0?'+':'')+(Math.abs(n)/10000).toFixed(Math.abs(n)%10000?1:0)+'만';
+const parseAmt=s=>{s=String(s||'').replace(/[,\s원]/g,'');let m=1;if(/만$/.test(s)){s=s.slice(0,-1);m=10000}const v=Number(s);if(!Number.isFinite(v)||v<0)return null;const x=v*m;return x<10000&&m===1?Math.round(v*10000):Math.round(x)};
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const fmtT=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const hm=ms=>{const m=Math.max(0,Math.floor(ms/60000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+
+let L=load(LIVE_KEY,{cur:null,done:[]});if(!L||typeof L!=='object')L={cur:null,done:[]};L.done=L.done||[];
+let F=load(FIELD_KEY,{hands:[],calib:{on:true}});F.hands=F.hands||[];F.calib=F.calib||{on:true};
+const persist=()=>save(LIVE_KEY,L),persistF=()=>save(FIELD_KEY,F);
+
+function invested(s){return s.buyin+(s.rebuys||[]).reduce((a,r)=>a+r.amt,0)}
+function lastStack(s){const e=s.entries||[];return e.length?e[e.length-1].stack:s.buyin}
+function plNow(s){return lastStack(s)-invested(s)}
+function plSeries(s){let inv=s.buyin;const pts=[];const ev=[...(s.entries||[]).map(e=>({t:e.t,stack:e.stack})),...(s.rebuys||[]).map(r=>({t:r.t,rb:r.amt}))].sort((a,b)=>a.t-b.t);
+ let st=s.buyin;pts.push({t:s.startAt,pl:0});for(const e of ev){if(e.rb!=null){inv+=e.rb;st+=e.rb;continue}st=e.stack;pts.push({t:e.t,pl:st-inv})}return pts}
+function peakTrough(s){const p=plSeries(s).map(x=>x.pl);return {peak:Math.max(0,...p),trough:Math.min(0,...p)}}
+function lateNight(d){const h=d.getHours();return h>=23||h<6}
+
+function evaluate(s,now){
+ const R=RULES[s.lim],pl=plNow(s),{peak}=peakTrough(s),el=(now-s.startAt)/3600000,d=new Date(now),out=[];
+ if(pl<=R.loss)out.push({k:'loss',lv:'stop',msg:`손실 스톱 ${man(R.loss)} 도달 · 지금 종료`,why:`현재 ${man(pl)} · ${R.src}`});
+ if(peak>=R.trailArm&&pl<=peak-R.trail)out.push({k:'trail',lv:'stop',msg:`트레일링 스톱 · 피크 ${man(peak)} 대비 ${man(pl-peak)} · 즉시 종료`,why:`DEC-96: 피크 ${man(R.trailArm)} 이후 피크 대비 ${man(-R.trail)}`});
+ if(pl>=R.win){if(!s.winAt){s.winAt=now;persist()}const left=Math.max(0,40-(now-s.winAt)/60000);out.push(left>0?{k:'win',lv:'warn',msg:`수익 스톱 ${man(R.win)} 도달 · 1~2바퀴(9~18핸드)만 보수적으로 더 치고 종료 — 약 ${Math.ceil(left)}분 남음`,why:'DEC-88 · 그 사이 피크 대비 -6.5만이면 DEC-96으로 즉시 종료'}:{k:'win-end',lv:'stop',msg:'수익 스톱 후 1~2바퀴 경과 · 지금 종료',why:'DEC-88'})}
+ else if(pl>=R.review)out.push({k:'review',lv:'warn',msg:`수익 ${man(R.review)} 이상 · 종료 검토 구간`,why:R.src});
+ if(el>=R.maxH)out.push({k:'hours',lv:'stop',msg:`${R.maxH}시간 상한 도달 · 지금 종료${s.day===2?' (원정 2일차도 예외 없음)':''}`,why:'DEC-81·DEC-96'});
+ else if(el>=R.maxH-.5)out.push({k:'hours-w',lv:'warn',msg:`${R.maxH}시간 상한까지 ${Math.round((R.maxH-el)*60)}분`,why:'DEC-81·DEC-96'});
+ const mins=d.getHours()*60+d.getMinutes();
+ if(mins>=60&&mins<360)out.push({k:'curfew',lv:'stop',msg:'01:00 마감 · 지금 종료',why:'DEC-81'});
+ else if(mins>=30&&mins<60)out.push({k:'curfew-w',lv:'warn',msg:`01:00 마감까지 ${60-mins}분`,why:'DEC-81'});
+ if(lateNight(d)&&lastStack(s)<s.buyin*.1)out.push({k:'lowchip',lv:'stop',msg:`새벽 잔여 칩 ${won(lastStack(s))} (바이인 10% 미만) · 리바인 없이 환전·종료`,why:'11-29 회장님 메모'});
+ const lastT=(s.entries||[]).length?s.entries[s.entries.length-1].t:s.startAt;
+ if(now-lastT>30*60000)out.push({k:'input',lv:'info',msg:`스택 입력 ${Math.floor((now-lastT)/60000)}분 전 · 지금 칩을 세어 적어 주세요`,why:'30분 간격'});
+ return out;
+}
+function notify(a){
+ try{if(navigator.vibrate)navigator.vibrate(a.lv==='stop'?[300,150,300,150,300]:[200])}catch(e){}
+ try{if('Notification' in window&&Notification.permission==='granted')new Notification('Poker OS 실전 모드',{body:a.msg,tag:'pokeros-'+a.k})}catch(e){}
+}
+function renderAlerts(){
+ const s=L.cur,box=$('alerts');if(!s){box.innerHTML='';return}
+ const now=Date.now(),al=evaluate(s,now);s.fired=s.fired||{};
+ for(const a of al){if(a.lv!=='info'&&!s.fired[a.k]){s.fired[a.k]=now;(s.events=s.events||[]).push({t:now,k:a.k,msg:a.msg});notify(a);persist()}}
+ box.innerHTML=al.map(a=>`<div class="alert ${a.lv}">${a.msg}<small>${a.why}</small></div>`).join('');
+}
+function renderActive(){
+ const s=L.cur;if(!s)return;const R=RULES[s.lim],pl=plNow(s),{peak,trough}=peakTrough(s),now=Date.now();
+ $('aHead').textContent=`${s.lim} · ${s.day}일차 · 시작 ${fmtT(s.startAt)} · 투입 ${man(invested(s))}`;
+ $('aPL').textContent=man(pl);$('aPL').className='big '+(pl>0?'pos':pl<0?'neg':'');
+ $('aPLsub').textContent=`${(pl/R.bb).toFixed(1)}BB · 현재 스택 ${won(lastStack(s))}`;
+ $('aTime').textContent=hm(now-s.startAt);$('aClock').textContent='지금 '+fmtT(now);
+ $('kPeak').textContent=man(peak);$('kTrough').textContent=man(trough);$('kOff').textContent=peak>0?man(pl-peak):'-';
+ const lines=[`손실 스톱 ${man(R.loss)}까지 ${man(pl-R.loss)}`,peak>=R.trailArm?`트레일링 발동선 ${man(peak-R.trail)} (지금 ${man(pl-(peak-R.trail))} 여유)`:`트레일링 무장까지 ${man(R.trailArm-peak)}`,`수익 스톱 ${man(R.win)} · 검토 ${man(R.review)}`,`${R.maxH}시간 상한까지 ${hm(R.maxH*3600000-(now-s.startAt))}`];
+ $('aLines').innerHTML=lines.join('<br>');
+ const ev=[...(s.entries||[]).filter(e=>!e.rb).map(e=>({t:e.t,txt:`스택 ${won(e.stack)}`})),...(s.rebuys||[]).map(r=>({t:r.t,txt:`리바인 +${won(r.amt).slice(1)}`})),...(s.events||[]).map(e=>({t:e.t,txt:'⚑ '+e.msg}))].sort((a,b)=>b.t-a.t);
+ $('stackLog').innerHTML='<tr><th>시각</th><th>기록</th></tr>'+ev.map(e=>`<tr><td>${fmtT(e.t)}</td><td>${e.txt}</td></tr>`).join('');
+ renderAlerts();renderField();
+}
+// ---------- 현장 표본(3번) ----------
+let pick={limp:null,raise:0,callers:null,flop:null,sd:0};
+function seg(id,opts,key,dis){const el=$(id);el.innerHTML=opts.map(([v,t])=>`<button data-v="${v}" class="${pick[key]===v?'on':''}" ${dis?'disabled':''}>${t}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;pick[key]=Number(b.dataset.v);if(key==='raise'&&pick.raise===0)pick.callers=null;drawSegs()}}
+function drawSegs(){
+ seg('gLimp',[0,1,2,3,4,5,6].map(v=>[v,v===6?'6+':String(v)]),'limp');
+ seg('gRaise',[[0,'없음'],[1,'레이즈'],[2,'3벳+']],'raise');
+ seg('gCall',[0,1,2,3,4,5].map(v=>[v,v===5?'5+':String(v)]),'callers',!pick.raise);
+ seg('gFlop',[[1,'플랍 전 끝'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[6,'6'],[7,'7+']],'flop');
+ seg('gSd',[[0,'없음'],[1,'있음']],'sd');
+ $('fSave').disabled=pick.limp==null||pick.flop==null||(pick.raise>0&&pick.callers==null);
+}
+function fieldStats(hs){
+ const n=hs.length;if(!n)return null;const rz=hs.filter(h=>h.raise>0),fl=hs.filter(h=>h.flop>=2);
+ return {n,limpers:hs.reduce((a,h)=>a+h.limpers,0)/n,raised:rz.length/n,callers:rz.length?rz.reduce((a,h)=>a+(h.callers||0),0)/rz.length:null,flop:fl.length?fl.reduce((a,h)=>a+h.flop,0)/fl.length:null,sd:fl.length?fl.filter(h=>h.sd).length/fl.length:null};
+}
+function renderField(){
+ const s=L.cur,all=F.hands.filter(h=>h.lim==='10만'),mine=s?F.hands.filter(h=>h.sid===s.id):[];
+ $('fCount').textContent=`이 세션 ${mine.length}핸드 · 10만 누적 ${all.length}핸드`;
+ const a=fieldStats(all),m=fieldStats(mine);const f=(v,p)=>v==null?'-':p?Math.round(v*100)+'%':v.toFixed(2);
+ const row=(t,k,p)=>`<tr><td>${t}</td><td class="r">${m?f(m[k],p):'-'}</td><td class="r">${a?f(a[k],p):'-'}</td><td class="r">${f(MODEL[k],p)}</td></tr>`;
+ $('fStats').innerHTML='<tr><th>항목</th><th class="r">이 세션</th><th class="r">10만 누적</th><th class="r">트레이너</th></tr>'+row('평균 림퍼','limpers')+row('레이즈 팟','raised',1)+row('레이즈 뒤 콜러','callers')+row('플랍 인원','flop')+row('쇼다운(플랍 간 팟)','sd',1);
+ const on=F.calib.on!==false;
+ $('fCalib').innerHTML=all.length>=CALIB_MIN?`트레이너 보정: <b>${on?'적용 중':'꺼짐'}</b> — 10만 누적 ${all.length}핸드 실측으로 트레이너 10만 현장 상대의 림프·레이즈·콜 빈도를 맞춥니다. <a href="#" id="calibTog">${on?'끄기':'켜기'}</a>`:`트레이너 보정: 10만 ${CALIB_MIN}핸드부터 자동 적용 (현재 ${all.length}/${CALIB_MIN}). 그 전까진 비교만 합니다.`;
+ const t=$('calibTog');if(t)t.onclick=e=>{e.preventDefault();F.calib.on=!on;persistF();renderField()};
+}
+$('fSave').onclick=()=>{const s=L.cur;if(!s)return;F.hands.push({t:Date.now(),sid:s.id,lim:s.lim,limpers:pick.limp,raise:pick.raise,callers:pick.raise?pick.callers:0,flop:pick.flop,sd:pick.flop>=2?pick.sd:0,note:$('fNote').value.trim()||undefined});
+ if(F.hands.length>5000)F.hands=F.hands.slice(-5000);persistF();pick={limp:null,raise:0,callers:null,flop:null,sd:0};$('fNote').value='';drawSegs();renderField();try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}};
+$('fUndo').onclick=()=>{const s=L.cur;if(!s)return;for(let i=F.hands.length-1;i>=0;i--)if(F.hands[i].sid===s.id){F.hands.splice(i,1);break}persistF();renderField()};
+// ---------- 세션 ----------
+function setupDefaults(){const d=new Date();$('sTime').value=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');ruleText()}
+function ruleText(){const R=RULES[$('sLim').value];$('ruleText').innerHTML=`적용 규칙(${R.src}): 손실 ${man(R.loss)} · 검토 ${man(R.review)} · 수익 ${man(R.win)}(+1~2바퀴) · 피크 ${man(R.trailArm)} 이후 피크 대비 ${man(-R.trail)} · ${R.maxH}시간 · 01:00 마감 · 새벽 잔여 칩 10% 미만 환전`}
+$('sLim').onchange=ruleText;
+$('startBtn').onclick=()=>{const st=parseAmt($('sStack').value);if(!st){$('sStack').focus();return}const [h,m]=($('sTime').value||'').split(':').map(Number);const d=new Date();if(Number.isFinite(h)){d.setHours(h,m||0,0,0);if(d.getTime()>Date.now()+60000)d.setDate(d.getDate()-1)}
+ const lim=$('sLim').value;L.cur={id:'L-'+Date.now(),lim,bb:RULES[lim].bb,day:Number($('sDay').value)||1,buyin:st,startAt:d.getTime(),entries:[],rebuys:[],events:[],fired:{}};persist();show()};
+$('stackBtn').onclick=()=>{const s=L.cur;const v=parseAmt($('stackIn').value);if(!s||v==null){$('stackIn').focus();return}s.entries.push({t:Date.now(),stack:v});persist();$('stackIn').value='';renderActive()};
+$('stackIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('stackBtn').click()});
+$('rbBtn').onclick=()=>{const s=L.cur;const v=parseAmt($('rbAmt').value);if(!s||!v)return;const t=Date.now(),st=lastStack(s);s.rebuys.push({t,amt:v});s.entries.push({t:t+1,stack:st+v,rb:true});persist();$('rbAmt').value='';renderActive()};
+$('notifBtn').onclick=()=>{try{Notification.requestPermission().then(p=>{$('notifBtn').textContent=p==='granted'?'알림 켜짐':'알림 거부됨'})}catch(e){$('notifBtn').textContent='알림 미지원'}};
+function summaryText(s){
+ const R=RULES[s.lim],end=s.endedAt||Date.now(),h=(end-s.startAt)/3600000,pl=plNow(s),{peak,trough}=peakTrough(s),pts=plSeries(s);
+ let mdd=0,pk=0;for(const p of pts){pk=Math.max(pk,p.pl);mdd=Math.min(mdd,p.pl-pk)}
+ const fs=fieldStats(F.hands.filter(x=>x.sid===s.id)),notes=F.hands.filter(x=>x.sid===s.id&&x.note).map(x=>`${fmtT(x.t)} ${x.note}`);
+ const lines=[`[실전 모드 요약] ${new Date(s.startAt).toISOString().slice(0,10)} ${s.lim} · ${s.day}일차`,
+  `시간 ${fmtT(s.startAt)}~${fmtT(end)} (${h.toFixed(2)}h) · 시작 스택 ${s.buyin.toLocaleString('ko-KR')}원 · 리바인 ${s.rebuys.length}회${s.rebuys.length?' '+s.rebuys.reduce((a,r)=>a+r.amt,0).toLocaleString('ko-KR')+'원':''}`,
+  `손익 ${won(pl)} (${(pl/R.bb).toFixed(1)}BB · ${(pl/R.bb/Math.max(h,.01)).toFixed(2)} BB/h) · 피크 ${man(peak)} · 최저 ${man(trough)} · 세션 내 최대 DD ${man(mdd)}`,
+  `Stack Log: `+pts.slice(1).map(p=>`${fmtT(p.t)} ${man(p.pl)}`).join(' → '),
+  `규칙 알림: `+((s.events||[]).length?(s.events.map(e=>`${fmtT(e.t)} ${e.msg}`).join(' / ')):'없음'),
+  fs?`현장 표본 ${fs.n}핸드: 림퍼 ${fs.limpers.toFixed(2)}명 · 레이즈 팟 ${Math.round(fs.raised*100)}% · 레이즈 뒤 콜러 ${fs.callers==null?'-':fs.callers.toFixed(2)}명 · 플랍 ${fs.flop==null?'-':fs.flop.toFixed(2)}명 · 쇼다운 ${fs.sd==null?'-':Math.round(fs.sd*100)+'%'}`:'현장 표본: 없음'];
+ if(notes.length)lines.push('메모: '+notes.join(' / '));
+ return lines.join('\n');
+}
+$('endBtn').onclick=()=>{const s=L.cur;if(!s)return;if(!confirm('세션을 종료하고 요약을 만들까요?'))return;
+ const cur=parseAmt($('stackIn').value);if(cur!=null){s.entries.push({t:Date.now(),stack:cur})}
+ s.endedAt=Date.now();const h=(s.endedAt-s.startAt)/3600000,pts=plSeries(s).map(p=>[+(((p.t-s.startAt)/3600000).toFixed(3)),p.pl]);
+ const real=load(REAL_KEY,[]);const arr=Array.isArray(real)?real:[];const date=new Date(s.startAt).toISOString().slice(0,10);
+ arr.push({id:s.id,date,lim:s.lim,hours:+h.toFixed(2),pl:plNow(s),points:pts,mode:'live-companion'});save(REAL_KEY,arr);
+ s.summary=summaryText(s);L.done.unshift({id:s.id,date,lim:s.lim,hours:+h.toFixed(2),pl:plNow(s),peak:peakTrough(s).peak,events:(s.events||[]).length,summary:s.summary});L.done=L.done.slice(0,40);L.cur=null;persist();
+ $('sumText').textContent=s.summary;show('summary')};
+$('copyBtn').onclick=()=>{const t=$('sumText').textContent;try{navigator.clipboard.writeText(t).then(()=>{$('copyBtn').textContent='복사됨'})}catch(e){}};
+$('newBtn').onclick=()=>show();
+function renderHist(){const d=L.done||[];$('histCard').hidden=!d.length;$('histTable').innerHTML='<tr><th>날짜</th><th>리밋</th><th class="r">시간</th><th class="r">손익</th><th class="r">알림</th></tr>'+d.map((x,i)=>`<tr data-i="${i}" style="cursor:pointer"><td>${x.date}</td><td>${x.lim}</td><td class="r">${x.hours}h</td><td class="r ${x.pl>=0?'pos':'neg'}">${man(x.pl)}</td><td class="r">${x.events}</td></tr>`).join('');
+ $('histTable').onclick=e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;$('sumText').textContent=d[+tr.dataset.i].summary||'';show('summary')}}
+function show(which){
+ const s=L.cur;$('setup').hidden=!!s||which==='summary';$('active').hidden=!s;$('stickyBar').hidden=!s;$('summary').hidden=which!=='summary';
+ if(!s&&which!=='summary')setupDefaults();if(s){drawSegs();renderActive()}else $('alerts').innerHTML='';renderHist();
+}
+setInterval(()=>{if(L.cur)renderActive()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){L=load(LIVE_KEY,L);F=load(FIELD_KEY,F);F.hands=F.hands||[];F.calib=F.calib||{on:true};if(L.cur)renderActive()}});
+window.PokerLive={evaluate,plNow,plSeries,peakTrough,fieldStats,parseAmt,summaryText,RULES,MODEL,get state(){return L},get field(){return F}};
+show();
+})();
+</script>
+</body>
+</html>

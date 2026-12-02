@@ -96,7 +96,9 @@
     potguard: 'poker_os_potguard_v1',
     real: 'poker_os_real_sessions_v1',
     prefs: 'poker_os_report_prefs_v1',
-    fieldobs: 'poker_os_field_obs_v1'
+    fieldobs: 'poker_os_field_obs_v1',
+    live: 'poker_os_live_v1',            // v7.3 실전 모드(세션 컴패니언)
+    fieldsample: 'poker_os_field_sample_v1' // v7.3 현장 표본 기록기
   };
   var META_KEY = 'poker_os_sync_meta_v1';
   var BACKUP_KEY = 'poker_os_sync_backup_v1';
@@ -112,6 +114,8 @@
     prefs: { ls: K.prefs, mode: 'last' },
     real: { ls: K.real, mode: 'union' },
     fieldobs: { ls: K.fieldobs, mode: 'union' },
+    live: { ls: K.live, mode: 'last' },               // 실전 모드: 진행 중 세션은 마지막 기록이 정본(현장 폰)
+    fieldsample: { ls: K.fieldsample, mode: 'last' },
     coach: { ls: K.coach, mode: 'last', cmpField: 'builtAt' }   // 리포트가 바로 읽는 코칭 스냅샷
   };
 

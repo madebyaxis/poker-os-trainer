@@ -597,3 +597,29 @@ function runPokerOSRegressionV72(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV72=runPokerOSRegressionV72;
+
+// v7.3 (2026-12-02): 실전 모드(live.html) 링크·현장 표본 보정(150핸드 이상, 비율 0.6~1.6).
+function runPokerOSRegressionV73(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const link=doc&&doc.getElementById('liveLink');
+  ok('트레이너에 실전 모드 링크',!!link&&/live\.html/.test(link.getAttribute('href')),link&&link.getAttribute('href'));
+  ok('보정 기준값·최소 표본',D.V73_BASE&&D.V73_MIN===150,D.V73_BASE);
+  const KEY='poker_os_field_sample_v1',prev=localStorage.getItem(KEY);
+  try{
+    const mk=(n,o)=>{const hs=[];for(let i=0;i<n;i++)hs.push(Object.assign({t:i,sid:'T',lim:'10만',limpers:4,raise:1,callers:5,flop:6,sd:1},o||{}));return hs};
+    localStorage.setItem(KEY,JSON.stringify({hands:mk(100),calib:{on:true}}));
+    ok('150핸드 미만이면 보정 안 함',D.v73Calib(true).on===false,D.v73Calib(true));
+    localStorage.setItem(KEY,JSON.stringify({hands:mk(200),calib:{on:true}}));
+    const c=D.v73Calib(true);
+    ok('150핸드 이상이면 보정',c.on===true&&c.n===200,c);
+    ok('보정 비율 상한 1.6',c.k&&c.k.limp<=1.6&&c.k.call<=1.6&&c.k.raise<=1.6,c.k);
+    localStorage.setItem(KEY,JSON.stringify({hands:mk(200,{limpers:0,raise:0,callers:0}),calib:{on:true}}));
+    const c2=D.v73Calib(true);ok('보정 비율 하한 0.6',c2.k&&c2.k.limp>=.6&&c2.k.raise>=.6,c2.k);
+    localStorage.setItem(KEY,JSON.stringify({hands:mk(200),calib:{on:false}}));
+    ok('보정 끄기 존중',D.v73Calib(true).on===false,null);
+    localStorage.setItem(KEY,JSON.stringify({hands:mk(200,{lim:'30만'}),calib:{on:true}}));
+    ok('30만 표본은 10만 보정에 안 씀',D.v73Calib(true).on===false,null);
+  }finally{if(prev===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,prev)}
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV73=runPokerOSRegressionV73;
