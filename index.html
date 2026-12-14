@@ -374,6 +374,7 @@ aside.side.stash{display:none!important}
             <div class="status" id="status">새 세션을 시작하세요.</div>
             <div class="potLine" id="potLine" aria-live="polite"></div>
             <div class="hint" id="hint"></div>
+            <div class="hint" id="v75Tip" style="display:none;color:#e9c46a;margin-top:2px" title="현장 관찰 가설 — 표본 검증 전"></div>
             <div class="confidenceWrap"><span>내 확신</span><select id="heroConfidence"><option value="low">낮음</option><option value="medium" selected>중간</option><option value="high">높음</option></select><span class="timerChip" id="decisionClock">결정시간 -</span></div>
           </div>
         </div>
@@ -7061,6 +7062,68 @@ window.addEventListener('message',e=>{if(e&&e.data&&e.data.type==='pokeros-chart
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const ov=$('v74ChartOverlay');if(ov&&ov.style.display!=='none')ov.style.display='none'}});
 $('chartBtn').addEventListener('click',v74OpenChart);
 Object.assign(PokerOSDebug,{version:'7.4-candidate',patch:'7.4-candidate-20261202-preflop-chart',v74ChartContext,v74OpenChart,v74CloseChart});
+
+// ===== Patch 2026-12-14 v7.5: 상대 유형별 라인(트랩·벳·리드 대응) — 라인 팁 + 드릴 =====
+// 근거: 회장님 현장 관찰(패시브는 벳, 공격형은 체크-트랩, 패시브 선공 벳/레이즈=강패). 표본 검증 전 가설이므로 정본(PFX)은 건드리지 않는다.
+const V75_TIPS={
+ open:{passive:'패시브 상대: 체크 트랩은 체크백만 부릅니다 — 메이드면 벳(밸류).',lag:'공격형 상대: 마른 보드·메이드면 체크-레이즈 트랩(웻 보드는 벳).',reg:'레귤러 상대: 체크하면 중간 패는 체크백 — 밸류는 벳, 트랩은 최소.'},
+ bet:{passive:'패시브의 선공 벳 = 투페어·셋 비중↑. 원페어는 콜 한 번까지, 레이즈 금지.',lag:'공격형 벳 = 블러프 비중 높음. 필요 승률 맞으면 콜다운.',reg:'레귤러 벳 = 밸류 위주. 중간 패는 폴드 쪽, 가격·보드 확인.'},
+ raise:{passive:'패시브의 레이즈 = 강패. 원페어는 폴드 · 드로우만 가격 계산(필요 10~13%).',lag:'공격형 레이즈 = 드로우·블러프 섞임. 탑페어+는 콜, 캡은 메이드만.',reg:'레귤러 레이즈 = 강패 비중↑. 원페어는 폴드 · 드로우는 가격 계산.'}
+};
+function v75Role(p){
+ if(!p)return 'passive';
+ const r=p.v70role;
+ if(r==='lag')return 'lag';if(r==='reg')return 'reg';if(r==='call'||r==='nit'||r==='avg')return 'passive';
+ const t=p.type||'';
+ if(/Aggressive|Maniac/.test(t)&&!/Tight-Aggressive/.test(t))return 'lag';
+ if(/Regular|Tight-Aggressive/.test(t))return 'reg';
+ return 'passive';
+}
+function v75TipText(kind,roles){
+ const bank=V75_TIPS[kind];if(!bank||!roles||!roles.length)return '';
+ const pick=roles.includes('lag')?'lag':roles.includes('reg')?'reg':'passive';
+ return bank[pick];
+}
+function v75Context(){
+ if(!S||!S.players||S.hero==null||S.handOver||S.actor!==S.hero||S.street==='preflop')return null;
+ const hero=S.players[S.hero];if(!hero||hero.folded)return null;
+ const tc=Math.max(0,S.currentBet-hero.streetBet);
+ const hist=(S.publicActionHistory||[]).filter(x=>x.street===S.street);
+ const aggr=['Bet','Raise','Re-raise','Cap','3-bet'];
+ const opps=S.players.filter(p=>p&&p.seat!==S.hero&&!p.folded);
+ if(!opps.length)return null;
+ if(tc<=0)return {kind:'open',roles:opps.map(v75Role)};
+ const oppAgg=hist.filter(x=>x.seat!==S.hero&&aggr.includes(x.semantic));
+ if(!oppAgg.length)return null;
+ const heroAgg=hist.some(x=>x.seat===S.hero&&aggr.includes(x.semantic));
+ const last=S.players[oppAgg[oppAgg.length-1].seat];
+ return {kind:heroAgg?'raise':'bet',roles:[v75Role(last)]};
+}
+function v75UpdateTip(){
+ const el=$('v75Tip');if(!el)return;
+ let txt='';
+ try{if(mode()!=='exam'){const c=v75Context();if(c)txt=v75TipText(c.kind,c.roles)}}catch(e){}
+ el.textContent=txt?'라인 팁(현장 가설) · '+txt:'';
+ el.style.display=txt?'block':'none';
+}
+const v75PrevRender=render;
+render=function(...args){const r=v75PrevRender.apply(this,args);try{v75UpdateTip()}catch(e){}return r};
+
+DRILL_BANK.lines=[
+ {s:'플랍 · Hero A♠Q♦ 탑페어 탑키커 · 보드 Q♣ 7♦ 2♠ · 헤즈업 · 콜링 스테이션(체크콜러)이 체크 · 내 첫 액션',o:['Check','Bet'],a:'Bet',r:'Line(패시브 상대 = 벳)',w:'패시브는 체크를 받으면 대개 체크백하고, 벳을 받으면 약한 페어·드로우로도 콜합니다. 트랩은 공짜 카드와 놓친 밸류만 부릅니다. 리밋은 벳 한 개가 작아서 "몇 번이든 받는" 상대에겐 매 스트리트 벳이 정답.'},
+ {s:'플랍 · Hero K♥K♣ 오버페어 · 보드 9♦ 6♠ 2♣ · 헤즈업 · 내가 먼저(OOP) · 내 뒤는 C벳을 거의 항상 치는 공격형(LAG)',o:['Check','Bet'],a:'Check',r:'Line(공격형 + 마른 보드 = 체크-레이즈)',w:'마른 보드는 공짜 카드의 값이 작고, 공격형은 체크를 받으면 아무 패로나 벳합니다. 체크-레이즈로 벳 2개를 한 번에 받습니다. 단, 그가 체크백하면 패가 약했던 것 — 턴에 벳으로 이어갑니다.'},
+ {s:'플랍 · Hero A♥A♣ 오버페어 · 보드 J♥ T♥ 4♠ · 헤즈업 · 내가 먼저(OOP) · 내 뒤는 공격형(LAG)',o:['Check','Bet'],a:'Bet',r:'Line(웻 보드 = 트랩 금지)',w:'하트 드로우·스트레이트 드로우가 많은 보드에서 체크는 상대에게 공짜 카드를 줍니다(플러시 드로우만 플랍에서 약 35% 완성). 공격형이어도 이 보드에서는 지금 벳으로 드로우에게 가격을 물립니다.'},
+ {s:'플랍 · Hero A♦J♦ 탑페어 · 보드 J♠ 6♦ 2♣ · 헤즈업 · 타이트한 레귤러가 체크 · 내 첫 액션',o:['Check','Bet'],a:'Bet',r:'Line(레귤러 = 트랩보다 벳)',w:'타이트 레귤러는 체크 뒤 중간 패(7x·66·A6)를 체크백하고, 체크-레이즈 트랩엔 약한 패를 접습니다. 벳은 이런 중간 패의 콜을 받습니다. 레귤러에겐 트랩보다 밸류 벳.'},
+ {s:'턴 · Hero A♠Q♦ 탑페어 탑키커 · 보드 Q♣ 8♥ 4♥ 9♠ · 헤즈업 · 평소 먼저 치지 않는 패시브 할배가 턴에 먼저 Bet 10,000 · 콜 10,000 · 팟 70,000(벳 포함)',o:['Fold','Call','Raise'],a:'Call',r:'Line(패시브 선공 벳 = 강하지만 가격은 맞음)',w:'필요 승률 10,000/80,000=12.5%. 패시브 리드는 투페어·셋 비중이 높지만 Qx 약한 키커·드로우도 섞입니다. 폴드는 너무 이르고, 레이즈는 더 나쁜 패를 접히게 하고 강한 패에게만 콜·재레이즈를 맞습니다 — 콜 한 번이 정답.'},
+ {s:'리버 · Hero A♠Q♦ · 보드 Q♣ 8♥ 4♥ 9♠ 2♣ · 헤즈업 · 위의 패시브 할배가 턴 Bet(내 콜)에 이어 리버에도 먼저 Bet 10,000 · 팟 100,000(벳 포함)',o:['Fold','Call'],a:'Fold',r:'Line(패시브 두 번째 배럴 = 밸류) · DEC-92',w:'필요 승률 10,000/110,000≈9.1%. 패시브가 두 번째 배럴까지 미는 블러프는 9%가 안 됩니다(드로우도 블랭크 리버에선 대개 포기). 투페어·셋 비중이 압도적이라 탑페어는 접습니다. 콜다운은 관찰 10핸드+PostAgg 확인된 공격형에게만(DEC-92).'},
+ {s:'턴 · Hero A♦J♣ 탑페어 · 보드 J♠ 8♦ 3♣ 5♥ · 내 Bet 10,000 → 패시브 할배가 Raise 20,000 · 콜 10,000 · 팟 70,000(레이즈 포함)',o:['Fold','Call','Cap'],a:'Fold',r:'Line(패시브 레이즈 = 강패, 원페어 폴드)',w:'필요 승률 10,000/80,000=12.5%. 패시브가 레이즈한다면 셋·투페어 위주 — 상대 J8이면 내 아웃은 A(3)+J(1)로 약 9%, 셋이면 사실상 0%입니다. 가격이 싸 보여도 레인지 전체로는 12.5%에 못 미칩니다. 폴드.'},
+ {s:'플랍 · Hero A♥9♥ 플러시 드로우(넛) · 보드 K♥ 7♥ 2♣ · 헤즈업 · 내 Bet 5,000 → 패시브 할배가 Raise 10,000 · 콜 5,000 · 팟 45,000(레이즈 포함)',o:['Fold','Call'],a:'Call',r:'Line(패시브 레이즈 vs 드로우 = 가격 계산)',w:'필요 승률 5,000/50,000=10%. 넛 플러시 드로우는 상대 셋·투페어에게도 플랍에서 약 30% 이상(하트 9장 + 오버카드) — 폴드하면 손해. "패시브 레이즈는 폴드"는 원페어 규칙이고, 드로우는 가격이 맞으면 콜(레이즈 금지 — 이미 캡 근처).'},
+ {s:'플랍 · Hero 7♦7♣ 셋 · 보드 7♠ K♦ 2♥ · 4way · 콜링 스테이션 3명이 모두 체크 · 내 첫 액션',o:['Check','Bet'],a:'Bet',r:'Line(패시브 멀티웨이 = 밸류 벳)',w:'콜링 스테이션 3명은 K 한 장·2페어 드로우로도 콜합니다. 셋 트랩은 다음 카드(A·Q 오버카드, 드로우)를 공짜로 주고 팟을 못 키웁니다. 멀티웨이 패시브는 벳이 곧 밸류.'}
+];
+TRAINING_PROFILE_DEFAULT.drills.lines={name:'상대 유형별 라인(트랩·벳·리드 대응)',weight:3.5,seen:0,correct:0,streak:0};
+try{if(trainingProfile&&trainingProfile.drills&&!trainingProfile.drills.lines)trainingProfile.drills.lines=deepClone(TRAINING_PROFILE_DEFAULT.drills.lines)}catch(e){}
+try{if(typeof renderDrillCategoryOptions==='function')renderDrillCategoryOptions()}catch(e){}
+Object.assign(PokerOSDebug,{version:'7.5-candidate',patch:'7.5-candidate-20261214-opponent-lines',V75_TIPS,v75Role,v75TipText,v75Context,v75UpdateTip,DRILL_BANK});
 
 })();
 </script>

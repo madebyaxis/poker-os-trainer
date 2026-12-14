@@ -644,3 +644,26 @@ function runPokerOSRegressionV74(D,doc){
   return out;
 }
 if(typeof module!=='undefined')module.exports.runPokerOSRegressionV74=runPokerOSRegressionV74;
+
+// v7.5 (2026-12-14): 상대 유형별 라인 — 라인 팁(패시브=벳·공격형=트랩·패시브 선공/레이즈=강패)과 드릴.
+function runPokerOSRegressionV75(D,doc){
+  const out=[];const ok=(name,cond,got)=>out.push({name,pass:!!cond,got});
+  const B=D.DRILL_BANK&&D.DRILL_BANK.lines;
+  ok('라인 드릴 8문항 이상',Array.isArray(B)&&B.length>=8,B&&B.length);
+  ok('모든 드릴 정답이 보기에 포함·문항 중복 없음',B&&B.every(d=>d.o.includes(d.a))&&new Set(B.map(d=>d.s)).size===B.length,null);
+  ok('드릴 정답 분포(체크·벳·폴드·콜 모두 존재)',B&&['Check','Bet','Fold','Call'].every(k=>B.some(d=>d.a===k)),B&&B.map(d=>d.a));
+  const T=D.v75TipText;
+  ok('패시브 open → 벳',/벳/.test(T('open',['passive']))&&/트랩/.test(T('open',['passive'])),T('open',['passive']));
+  ok('공격형 open → 체크-레이즈',/체크-레이즈/.test(T('open',['lag'])),T('open',['lag']));
+  ok('공격형이 섞이면 공격형 팁 우선',T('open',['passive','lag'])===T('open',['lag']),null);
+  ok('패시브 선공 벳 → 투페어·셋',/투페어·셋/.test(T('bet',['passive'])),T('bet',['passive']));
+  ok('패시브 레이즈 → 원페어 폴드',/원페어는 폴드/.test(T('raise',['passive'])),T('raise',['passive']));
+  ok('빈 입력은 빈 문자열',T('bet',[])===''&&T('nope',['lag'])==='','');
+  const R=D.v75Role;
+  ok('역할 매핑',R({v70role:'nit'})==='passive'&&R({v70role:'lag'})==='lag'&&R({v70role:'reg'})==='reg'&&R({type:'Calling Station'})==='passive'&&R({type:'Loose-Aggressive'})==='lag'&&R({type:'Tight-Aggressive'})==='reg',null);
+  const tip=doc&&doc.getElementById('v75Tip');
+  ok('팁 영역 존재',!!tip,null);
+  ok('핸드 밖에선 팁 숨김',!tip||tip.style.display==='none'||tip.textContent==='',tip&&tip.textContent);
+  return out;
+}
+if(typeof module!=='undefined')module.exports.runPokerOSRegressionV75=runPokerOSRegressionV75;
